@@ -9,7 +9,15 @@ exports.default = new forgescript_1.NativeFunction({
     description: "Returns what an event's timer was scheduled with",
     unwrap: true,
     brackets: false,
-    args: [forgescript_1.Arg.optionalEnum(timer_1.TimerProperty, "property", "The property to return, or every one of them as JSON")],
+    args: [
+        {
+            name: "property",
+            description: "The property to return, or every one of them as JSON",
+            rest: false,
+            type: forgescript_1.ArgType.Enum,
+            enum: timer_1.TimerProperty,
+        },
+    ],
     output: [forgescript_1.ArgType.Json, forgescript_1.ArgType.Unknown],
     execute(ctx, [prop]) {
         const timer = ctx instanceof structures_1.TimerContext ? ctx.timer : null;

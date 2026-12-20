@@ -23,9 +23,9 @@ export declare class TimersManager {
     /**
      * Arms and stores a new timer. Anything under the same name gets replaced.
      * @param timer Timer to start.
-     * @param run Its code, already bound to the calling context.
+     * @param run Its code, already bound to the calling context. Resolves to the error it stopped on, if any.
      */
-    start(timer: Timer, run: () => Promise<void>): Promise<Timer>;
+    start(timer: Timer, run: () => Promise<string | undefined>): Promise<Timer>;
     /**
      * Disarms only, the row stays. Use `stop` to forget it too.
      * @param kind Timer kind.
@@ -49,7 +49,7 @@ export declare class TimersManager {
     private _settled;
     /**
      * Read, change and write in one queue turn.
-     * Inside `change` write through Database directly, `_save` would wait on itself.
+     * Inside `change` write through Database directly, `_saveAndArm` would wait on itself.
      * @param kind Timer kind.
      * @param name Timer name.
      * @param change Gets the stored timer, or null.
@@ -57,10 +57,11 @@ export declare class TimersManager {
      */
     private _locked;
     /**
-     * Queued write of the timer as it is now.
+     * Writes the timer and arms it in one queue turn. Armed after it, a cancel next in line would miss it.
      * @param timer Timer to write.
+     * @param run What it runs.
      */
-    private _save;
+    private _saveAndArm;
     /**
      * Tick write. Dropped if the name changed hands before its turn, the new owner already wrote.
      * @param timer Timer to write.
@@ -68,7 +69,7 @@ export declare class TimersManager {
      */
     private _saveHeld;
     /**
-     * Queued delete of the row.
+     * Queued delete of the row. Skipped with no backend.
      * @param timer Timer to forget.
      */
     private _forget;
@@ -94,6 +95,12 @@ export declare class TimersManager {
      */
     private _report;
     /**
+     * timerError, when the run stopped on one.
+     * @param timer Timer whose code ran.
+     * @param outcome How the run went.
+     */
+    private _reportError;
+    /**
      * Copy for events. The original keeps changing after the report.
      * @param timer Timer to copy.
      */
@@ -103,8 +110,14 @@ export declare class TimersManager {
      * @param kind Timer kind.
      * @param name Timer name.
      * @param wasLive Report a stub even without a row.
+     * @param stored The row it had.
      */
     private _reportCancel;
+    /**
+     * Whether anything listens, so copies and reads made only for an event can be skipped.
+     * @param name Event to check.
+     */
+    private _listened;
     /**
      * Holds the name for a restored run with nothing armed yet.
      * Always releases, else the name reads live forever.
@@ -141,6 +154,15 @@ export declare class TimersManager {
      */
     reschedule(kind: TimerKind, name: string, duration: number): Promise<boolean>;
     /**
+     * Moves the due time by `delta`, keeping the schedule. Counts from now once that time has passed.
+     * Refuses firing timeouts, code that no longer compiles, and bringing a cron closer.
+     * @param kind Timer kind.
+     * @param name Timer name.
+     * @param delta How far to move it, in whole ms. Negative brings it closer.
+     * @returns Whether a stored timer moved.
+     */
+    extend(kind: TimerKind, name: string, delta: number): Promise<boolean>;
+    /**
      * New expression for a stored cron. Check it before `clear`, a bad one would leave the cron cancelled.
      * @param name Cron name.
      * @param expression Expression to run on from now.
@@ -156,7 +178,7 @@ export declare class TimersManager {
      */
     pause(kind: TimerKind, name: string): Promise<boolean>;
     /**
-     * Restarts a held timer from what was left. A cron jumps to its next occurrence instead.
+     * Restarts a held timer from what was left. A cron keeps its due time, or takes the next occurrence once past it.
      * @param kind Timer kind.
      * @param name Timer name.
      * @returns Whether it restarted.
@@ -176,10 +198,20 @@ export declare class TimersManager {
      */
     private _stored;
     /**
-     * Disarms everything and empties storage. Waits for writes in flight first, or they bring rows back.
+     * Disarms everything on every shard, then empties storage.
      * @returns How many armed timers got cancelled.
      */
     wipe(): Promise<number>;
+    /**
+     * `cancelAll` in every shard process. Only in this one, with a warning, when some shard can't be reached.
+     * @returns How many armed timers got cancelled.
+     */
+    private _cancelEverywhere;
+    /**
+     * Disarms everything in this process, the rows stay. Waits for writes in flight, or they outlive a wipe.
+     * @returns How many armed timers got cancelled.
+     */
+    cancelAll(): Promise<number>;
     /**
      * Handle map for a kind, all three on the client. The cron one is ours, set in `init`.
      * @param kind Timer kind.
@@ -268,8 +300,7 @@ export declare class TimersManager {
     private _rebuildTarget;
     /**
      * Should this process run it? Guildless ones go to shard 0, the rest by the shard formula.
-     * Unknown guilds stay unless pruneUnknownGuilds, it may be an outage.
-     * @param timer Timer being restored.
+     * @param timer Timer to check.
      */
     private _owns;
     /**

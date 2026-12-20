@@ -8,7 +8,16 @@ exports.default = new forgescript_1.NativeFunction({
     description: "Retrieves a timer as it was before the event changed it",
     unwrap: true,
     brackets: true,
-    args: [forgescript_1.Arg.requiredEnum(timer_1.TimerProperty, "property", "The property to pull")],
+    args: [
+        {
+            name: "property",
+            description: "The property to pull",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.Enum,
+            enum: timer_1.TimerProperty,
+        },
+    ],
     output: [forgescript_1.ArgType.Json, forgescript_1.ArgType.Unknown],
     execute(ctx, [property]) {
         const old = ctx.states?.timer?.old;

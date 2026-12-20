@@ -9,7 +9,15 @@ exports.default = new forgescript_1.NativeFunction({
     aliases: ["$stopTimeout", "$deleteTimeout"],
     unwrap: true,
     brackets: true,
-    args: [forgescript_1.Arg.requiredString("name", "The name of the timeout")],
+    args: [
+        {
+            name: "name",
+            description: "The name of the timeout",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.String,
+        },
+    ],
     output: forgescript_1.ArgType.Boolean,
     async execute(ctx, [name]) {
         const manager = __1.ForgeTimers.of(ctx.client).timersManager;

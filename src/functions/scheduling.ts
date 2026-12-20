@@ -1,38 +1,28 @@
-import { Context, IExtendedCompiledFunctionField } from "@tryforge/forgescript"
+import { CompiledFunction, Context, ErrorType, IExtendedCompiledFunctionField } from "@tryforge/forgescript"
+import { ForgeTimers } from ".."
 import { Timer, TimerKind } from "../structures"
-import { ITimerOverrides } from "../types"
 
 /**
- * What a scheduling call got wrong, null when nothing. The first problem wins.
+ * The error a scheduling call fails with, null when it can go ahead.
+ * @param fn The scheduling native.
+ * @param ctx Context of the scheduling call.
  * @param code The code field. Only forgescript 2.7.0 and newer keep its raw text.
- * @param kind Kind being scheduled.
- * @param name Name it goes under, empty for an unnamed one.
- * @param overrides Options the call spelled out.
  */
 export function schedulingError(
-    code: IExtendedCompiledFunctionField,
-    kind: TimerKind,
-    name: string | undefined,
-    { maxOverdue, restoredTicksLimit }: ITimerOverrides
+    fn: Pick<CompiledFunction, "error">,
+    ctx: Context,
+    code: IExtendedCompiledFunctionField
 ) {
-    if (typeof code.rawValue !== "string") return "@tryforge/forgescript v2.7.0 or newer is required."
+    if (typeof code.rawValue === "string") return null
+    return fn.error(ErrorType.UnsupportedExtensionVersion, ForgeTimers.of(ctx.client).name, ctx.client.version)
+}
 
-    if (maxOverdue !== undefined && maxOverdue < 0) {
-        return "maxOverdue cannot be negative. Leave it out for no limit at all."
-    }
-
-    if (restoredTicksLimit !== undefined && restoredTicksLimit < 0) {
-        const missed = kind === TimerKind.cron ? "occurrence" : "tick"
-        return `restoredTicksLimit cannot be negative. Use 0 to replay nothing, or Infinity to replay every missed ${missed}.`
-    }
-
-    const max = Timer.maxNameLength(kind)
-    if (name && name.length > max) {
-        const article = kind === TimerKind.interval ? "An" : "A"
-        return `${article} ${kind} name may be at most ${max} characters long, got ${name.length}.`
-    }
-
-    return null
+/**
+ * Arg check that a name fits the key column of its kind.
+ * @param kind Kind the name goes under.
+ */
+export function nameFits(kind: TimerKind) {
+    return (name: string) => name.length <= Timer.maxNameLength(kind)
 }
 
 /**

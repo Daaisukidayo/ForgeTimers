@@ -1,4 +1,4 @@
-import { Arg, ArgType, NativeFunction } from "@tryforge/forgescript"
+import { ArgType, NativeFunction } from "@tryforge/forgescript"
 import { Database, ForgeTimers, TimerKind } from "../.."
 import { isStructured, readProperties, TimerProperties, TimerProperty } from "../../properties/timer"
 
@@ -9,14 +9,28 @@ export default new NativeFunction({
     unwrap: true,
     brackets: false,
     args: [
-        Arg.optionalEnum(TimerKind, "kind", "Only return timers of this kind"),
-        Arg.optionalEnum(TimerProperty, "property", "Return only this property of every timer, instead of all of them"),
-        Arg.optionalString("separator", "Join the properties with this, instead of listing them as JSON")
+        {
+            name: "kind",
+            description: "Only return timers of this kind",
+            rest: false,
+            type: ArgType.Enum,
+            enum: TimerKind,
+        },
+        {
+            name: "property",
+            description: "Return only this property of every timer, instead of all of them",
+            rest: false,
+            type: ArgType.Enum,
+            enum: TimerProperty,
+        },
+        {
+            name: "separator",
+            description: "Join the properties with this, instead of listing them as JSON",
+            rest: false,
+            type: ArgType.String,
+        },
     ],
-    output: [
-        ArgType.Json,
-        ArgType.Unknown
-    ],
+    output: [ArgType.Json, ArgType.Unknown],
     async execute(ctx, [kind, prop, sep]) {
         if (!(await ForgeTimers.of(ctx.client).ready)) return this.successJSON([])
 
@@ -29,5 +43,5 @@ export default new NativeFunction({
         // args and config would read as [object Object] once joined
         const flat = values.map((value) => (isStructured(value) ? JSON.stringify(value) : value))
         return this.success(flat.join(sep))
-    }
+    },
 })

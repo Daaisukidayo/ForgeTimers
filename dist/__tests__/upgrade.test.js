@@ -29,7 +29,7 @@ const columnsOf = async (store) => {
             config: { restoredTicksLimit: "Infinity" },
         }));
         // strip what this build added, the file then looks like one an older build wrote
-        for (const column of ["config", "pausedAt"]) {
+        for (const column of ["config", "pausedAt", "data"]) {
             await sourceOf(store).query(`ALTER TABLE timer DROP COLUMN ${column}`);
         }
         strict_1.default.equal((await columnsOf(store)).includes("config"), false, "nothing was dropped, so this proves nothing");
@@ -38,6 +38,7 @@ const columnsOf = async (store) => {
         const names = await columnsOf(reopened);
         strict_1.default.ok(names.includes("config"), "config was never added back");
         strict_1.default.ok(names.includes("pausedAt"), "pausedAt was never added back");
+        strict_1.default.ok(names.includes("data"), "data was never added back");
         const back = await harness_1.Database.get(harness_1.TimerKind.interval, "beat");
         strict_1.default.ok(back, "the stored timer did not survive the upgrade");
         strict_1.default.equal(back.duration, 60_000);

@@ -12,21 +12,16 @@ async function main() {
     let skip = false
 
     const msg = (await prompt("Please write the commit message: "))
-        .replace(/(^|\s)--(\w+)/g, (_, before: string, flag: string) => {
-            switch (flag.toLowerCase()) {
-                case "hide": {
-                    skip = true
-                    break
-                }
-
-                default: {
-                    throw new Error(`--${flag} is not a valid flag.`)
-                }
-            }
-
-            return before
+        .replace(/(^|\s)--hide(?=\s|$)/gi, () => {
+            skip = true
+            return ""
         })
         .trim()
+
+    const flag = msg.match(/(?:^|\s)(--\w+)/)
+    if (flag) throw new Error(`${flag[1]} is not a valid flag.`)
+
+    const branch = (await prompt("Write the branch name to push to (defaults to dev): ")) || "dev"
 
     const fileName = join(path, "changelogs.json")
     const json: Record<string, object[]> = existsSync(fileName) ? JSON.parse(readFileSync(fileName, "utf-8")) : {}
@@ -41,12 +36,9 @@ async function main() {
         writeFileSync(fileName, JSON.stringify(json), "utf-8")
     }
 
-    const branch = (await prompt("Write the branch name to push to (defaults to dev): ")) || "dev"
-
-    execFileSync("git", ["branch", "-M", branch], { stdio: "inherit" })
     execFileSync("git", ["add", "."], { stdio: "inherit" })
     execFileSync("git", ["commit", "-m", msg], { stdio: "inherit" })
-    execFileSync("git", ["push", "-u", "origin", branch], { stdio: "inherit" })
+    execFileSync("git", ["push", "origin", `HEAD:${branch}`], { stdio: "inherit" })
 }
 
 main()

@@ -262,6 +262,88 @@ describe("holding or moving a timer while its tick is writing", () => {
     })
 })
 
+describe("cancelling a timer while something else is arming it", () => {
+    const live = (name: string, kind = TimerKind.timeout) => harness.ext.timersManager.isLive(kind, name)
+
+    it("wins over a move still being written", async () => {
+        await run(harness, "$setTimeout[$testMark[ran];1h;n]")
+
+        await withSlowWrites(300, async () => {
+            const moved = run(harness, "$extendTimer[timeout;n;-3600000]")
+            await sleep(100)
+
+            assert.equal(await run(harness, "$clearTimer[timeout;n]"), "true")
+            await moved
+        })
+
+        assert.equal(live("n"), false, "it was cancelled and is still armed")
+        await sleep(200)
+        assert.ok(!marks.includes("ran"), "a cancelled timer ran")
+    })
+
+    it("wins over a schedule still being written", async () => {
+        await withSlowWrites(300, async () => {
+            const scheduled = run(harness, "$setTimeout[$testMark[ran];1h;n]")
+            await sleep(100)
+
+            assert.equal(await run(harness, "$clearTimeout[n]"), "true")
+            await scheduled
+        })
+
+        assert.equal(live("n"), false, "it was cancelled and is still armed")
+        assert.equal(await Database.get(TimerKind.timeout, "n"), null)
+    })
+
+    it("wins over a restore putting a late interval back on schedule", async () => {
+        harness.ext.options.intervalConfig = { maxOverdue: 1000 }
+        await persist(
+            new Timer({ name: "pulse", kind: TimerKind.interval, code: "$testMark[tick]", duration: 3_600_000 }),
+            Date.now() - 60_000
+        )
+
+        await withSlowWrites(300, async () => {
+            const booted = harness.ready()
+            await sleep(100)
+
+            assert.equal(await run(harness, "$clearInterval[pulse]"), "true")
+            await booted
+        })
+
+        assert.equal(live("pulse", TimerKind.interval), false, "it was cancelled and is still armed")
+    })
+
+    it("leaves alone a timer scheduled under the name after the cancel", async () => {
+        await run(harness, "$setTimeout[$testMark[old];1h;n]")
+
+        await withSlowWrites(200, async () => {
+            const moved = run(harness, "$extendTimer[timeout;n;10m]")
+            await sleep(50)
+            const cancelled = run(harness, "$clearTimer[timeout;n]")
+            await sleep(50)
+
+            await Promise.all([moved, cancelled, run(harness, "$setTimeout[$testMark[new];300;n]")])
+        })
+
+        assert.equal(live("n"), true, "the cancel took the newer timer down")
+        assert.ok(await waitFor(() => marks.includes("new"), 2000), "the newer timer never ran")
+    })
+
+    it("holds for $wipeTimers too, counting the timer once", async () => {
+        await run(harness, "$setTimeout[$testMark[ran];1h;n]")
+
+        await withSlowWrites(300, async () => {
+            const moved = run(harness, "$extendTimer[timeout;n;10m]")
+            await sleep(100)
+
+            assert.equal(await run(harness, "$wipeTimers"), "1")
+            await moved
+        })
+
+        assert.equal(live("n"), false, "it was wiped and is still armed")
+        assert.equal(await Database.get(TimerKind.timeout, "n"), null)
+    })
+})
+
 describe("a timeout whose code is already running", () => {
     it("can be neither held nor moved, since either would run it a second time", async () => {
         await run(harness, "$setTimeout[$testMark[ran]$wait[300];60;n]")

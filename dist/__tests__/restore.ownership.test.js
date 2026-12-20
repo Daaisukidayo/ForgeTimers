@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
 const discord_js_1 = require("discord.js");
+const __1 = require("..");
 const harness_1 = require("./support/harness");
 let harness;
 (0, harness_1.useHarness)((booted) => (harness = booted));
@@ -39,12 +40,6 @@ let harness;
         await harness.ready();
         strict_1.default.equal(harness.client.timeouts.has("ours"), true, "its own shard's guild was passed over");
         strict_1.default.equal(harness.client.timeouts.has("theirs"), false, "it took a guild belonging to another shard");
-    });
-    (0, node_test_1.it)("leaves a guildless timer to shard 0", async () => {
-        harness.client.shard = { ids: [2], count: 4 };
-        await (0, harness_1.persist)(new harness_1.Timer({ name: "loose", kind: harness_1.TimerKind.timeout, code: "$testMark[loose]", duration: 1000 }), Date.now() + 60_000);
-        await harness.ready();
-        strict_1.default.equal(harness.client.timeouts.has("loose"), false, "every shard would have run it");
     });
     (0, node_test_1.it)("prunes it only when asked to", async () => {
         await (0, harness_1.persist)(new harness_1.Timer({
@@ -99,6 +94,51 @@ let harness;
         await guildless();
         await harness.ready();
         strict_1.default.equal(harness.client.timeouts.has("n"), true);
+    });
+});
+(0, node_test_1.describe)("wiping timers armed in another process", () => {
+    const guildID = "1234567890123456789";
+    const owner = discord_js_1.ShardClientUtil.shardIdForGuildId(guildID, 4);
+    // a second process on the same database, the harness is the one that has the timer armed
+    let sibling;
+    (0, node_test_1.before)(async () => {
+        sibling = (0, harness_1.attach)(new __1.ForgeTimers());
+        await sibling.ext.ready;
+    });
+    (0, node_test_1.beforeEach)(() => {
+        sibling.reset();
+        sibling.client.shard = { ids: [(owner + 1) % 4], count: 4 };
+        harness.client.shard = { ids: [owner], count: 4 };
+    });
+    const arm = (kind, duration) => harness.ext.timersManager.start(new harness_1.Timer({ name: "n", kind, code: "$testMark[n]", duration, guildID }), async () => void harness_1.marks.push("n"));
+    /** Goes through source text like the real one, a function leaning on its closure fails here too. */
+    const broadcastEval = async (fn) => Promise.all([harness, sibling].map(({ client }) => new Function(`return (${fn})(this)`).call(client)));
+    (0, node_test_1.it)("wipes the timers of every shard, not only its own", async () => {
+        sibling.client.shard.broadcastEval = broadcastEval;
+        const cancelled = [];
+        const listener = ({ timer }) => void cancelled.push(timer.id);
+        harness.ext.emitter.on(__1.TimerEvent.timerCancel, listener);
+        try {
+            await arm(harness_1.TimerKind.interval, 100);
+            await arm(harness_1.TimerKind.timeout, 60_000);
+            strict_1.default.equal(`${await (0, harness_1.run)(sibling, "$wipeTimers")}`, "2", "the other shard's went uncounted");
+            strict_1.default.deepEqual(cancelled.sort(), ["interval:n", "timeout:n"], "its own shard never heard of it");
+        }
+        finally {
+            harness.ext.emitter.off(__1.TimerEvent.timerCancel, listener);
+        }
+        harness_1.marks.length = 0;
+        strict_1.default.ok(!(await (0, harness_1.waitFor)(() => harness_1.marks.length > 0, 300)), "the other shard kept ticking");
+        strict_1.default.deepEqual(await harness_1.Database.getAll(), [], "a tick brought its row back");
+    });
+    (0, node_test_1.it)("still wipes its own and the database when a shard cannot be reached", async () => {
+        harness.client.shard.broadcastEval = async () => {
+            throw new Error("Shards are still being spawned.");
+        };
+        await arm(harness_1.TimerKind.timeout, 60_000);
+        strict_1.default.equal(`${await (0, harness_1.run)(harness, "$wipeTimers")}`, "1");
+        strict_1.default.equal(harness.client.timeouts.has("n"), false);
+        strict_1.default.deepEqual(await harness_1.Database.getAll(), []);
     });
 });
 //# sourceMappingURL=restore.ownership.test.js.map

@@ -8,6 +8,9 @@ export enum TimerEventProperty {
     /** Why the storage could not be opened */
     failReason = "failReason",
 
+    /** The error a timer's code stopped on */
+    errorMessage = "errorMessage",
+
     /** How late a timer was when startup reached it, in ms */
     overdueBy = "overdueBy",
 

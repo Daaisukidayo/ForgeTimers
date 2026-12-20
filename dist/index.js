@@ -107,7 +107,7 @@ class ForgeTimers extends forgescript_1.ForgeExtension {
             const config = this.configOf(kind);
             const max = config.maxOverdue;
             if (max !== undefined && max < 0) {
-                logger_1.Logger.warn(`${kind}Config.maxOverdue is ${max}, which throws away every ${kind} that comes back late. Use 0, or leave it out, for no limit.`);
+                logger_1.Logger.warn(`${kind}Config.maxOverdue is ${max}, which is ignored, a limit cannot be negative. Use 0, or leave it out, for no limit.`);
             }
             if (kind === structures_1.TimerKind.timeout)
                 continue;

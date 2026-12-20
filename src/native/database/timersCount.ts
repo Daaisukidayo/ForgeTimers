@@ -1,4 +1,4 @@
-import { Arg, ArgType, NativeFunction } from "@tryforge/forgescript"
+import { ArgType, NativeFunction } from "@tryforge/forgescript"
 import { Database, ForgeTimers, TimerKind } from "../.."
 
 export default new NativeFunction({
@@ -8,7 +8,13 @@ export default new NativeFunction({
     unwrap: true,
     brackets: false,
     args: [
-        Arg.optionalEnum(TimerKind, "kind", "Only count timers of this kind"),
+        {
+            name: "kind",
+            description: "Only count timers of this kind",
+            rest: false,
+            type: ArgType.Enum,
+            enum: TimerKind,
+        },
     ],
     output: ArgType.Number,
     async execute(ctx, [kind]) {

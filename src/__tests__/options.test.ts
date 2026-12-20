@@ -63,17 +63,16 @@ describe("a config nobody meant to write", () => {
         harness.disarm()
     })
 
-    it("says a negative maxOverdue throws every late timer away, and then does it", async () => {
+    it("says a negative maxOverdue is ignored, and runs the late timer", async () => {
         const { said, harness } = await boots({ timeoutConfig: { maxOverdue: -5 } }, async () => {
             await Database.set(late("n", 1000))
         })
 
         assert.ok(
-            said.some((line) => line.includes("maxOverdue") && line.includes("throws away")),
+            said.some((line) => line.includes("timeoutConfig.maxOverdue") && line.includes("ignored")),
             `nothing was said about it: ${said}`
         )
-        assert.ok(!(await waitFor(() => marks.includes("n"), 200)), "it ran anyway")
-        assert.equal(await Database.get(TimerKind.timeout, "n"), null, "and the record survived")
+        assert.ok(await waitFor(() => marks.includes("n")), "a limit nobody can mean dropped the timer")
 
         harness.disarm()
     })
@@ -107,7 +106,7 @@ describe("a config nobody meant to write", () => {
         const { said, harness } = await boots({ cronConfig: { maxOverdue: -5, restoredTicksLimit: -1 } })
 
         assert.ok(
-            said.some((line) => line.includes("cronConfig.maxOverdue") && line.includes("throws away")),
+            said.some((line) => line.includes("cronConfig.maxOverdue") && line.includes("ignored")),
             `a negative maxOverdue went unmentioned: ${said}`
         )
         assert.ok(
@@ -127,13 +126,13 @@ describe("a config nobody meant to write", () => {
         harness.disarm()
     })
 
-    it("replays whole ticks when the limit is not a whole number", async () => {
+    it("drops the fraction of a limit that is not a whole number", async () => {
         const { harness } = await boots({ intervalConfig: { restoredTicksLimit: 2.7 } }, async () => {
             await Database.set(behind("b", 1000, 4500))
         })
 
-        assert.ok(await waitFor(() => ticks() >= 3), `replayed ${ticks()}`)
-        assert.equal(ticks(), 3, "a fraction of a tick is still a tick")
+        // read before the next live tick, about 500ms away, could count as a replayed one
+        assert.equal(ticks(), 2, "2.7 replays 2")
 
         harness.disarm()
     })

@@ -39,6 +39,10 @@ export interface IBaseTimerOptions {
      * Options the call spelled out.
      */
     config?: IStoredOverrides | null;
+    /**
+     * Whatever the call asked to keep with the timer.
+     */
+    data?: string | null;
     vars?: IPersistedVars;
 }
 /**
@@ -198,6 +202,10 @@ export declare class Timer implements ITimer {
      * Options the call spelled out.
      */
     config?: IStoredOverrides | null;
+    /**
+     * Whatever the call asked to keep with the timer.
+     */
+    data?: string | null;
     /**
      * Variables at scheduling time, the serializable ones.
      */

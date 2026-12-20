@@ -1,4 +1,4 @@
-import { Arg, ArgType, NativeFunction } from "@tryforge/forgescript"
+import { ArgType, NativeFunction } from "@tryforge/forgescript"
 import { ForgeTimers, TimerKind } from "../.."
 
 export default new NativeFunction({
@@ -9,8 +9,21 @@ export default new NativeFunction({
     unwrap: true,
     brackets: true,
     args: [
-        Arg.requiredEnum(TimerKind, "kind", "The kind of the timer to cancel"),
-        Arg.requiredString("name", "The name of the timer to cancel"),
+        {
+            name: "kind",
+            description: "The kind of the timer to cancel",
+            rest: false,
+            required: true,
+            type: ArgType.Enum,
+            enum: TimerKind,
+        },
+        {
+            name: "name",
+            description: "The name of the timer to cancel",
+            rest: false,
+            required: true,
+            type: ArgType.String,
+        },
     ],
     output: ArgType.Boolean,
     async execute(ctx, [kind, name]) {

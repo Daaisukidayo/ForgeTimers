@@ -1,6 +1,6 @@
 {
   "name": "forge.timers",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Persists $setTimeout, $setInterval and $setCron in ForgeDB or QuorielDB, restores them on restart, and exposes them through functions and events.",
   "main": "dist/index.js",
   "files": [
@@ -18,9 +18,13 @@
     "prettier": "prettier --write \"./src/**/*\"",
     "lint": "eslint ./src && prettier --check \"./src/**/*\"",
     "tidy": "npm run eslint && npm run prettier",
-    "docgen": "npm run tidy && rimraf dist && tsc && typedoc src/index.ts && node dist/@build/docgen",
+    "docgen": "npm run tidy && rimraf dist && tsc && typedoc && node dist/@build/docgen && tsc",
     "commit": "npm run docgen && node dist/@build/commit",
-    "prepublishOnly": "npm run lint && npm run build && node .github/scripts/checkpack.js",
+    "checkpack": "npm pack --dry-run",
+    "ver:patch": "npm version patch --no-git-tag-version",
+    "ver:minor": "npm version minor --no-git-tag-version",
+    "ver:major": "npm version major --no-git-tag-version",
+    "prepublishOnly": "npm run lint && npm run build",
     "postpublish": "tsc"
   },
   "keywords": [
@@ -46,7 +50,7 @@
   "license": "GPL-3.0-only",
   "type": "commonjs",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "peerDependencies": {
     "@quoriel/db": ">=3",

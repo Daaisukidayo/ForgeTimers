@@ -35,7 +35,7 @@ export interface IBaseTimerConfig {
      */
     persist?: boolean;
     /**
-     * How late in ms a timer may be when the app comes back. Omitted or 0 is no limit.
+     * How late in ms a timer may be when the app comes back. Omitted, 0 or negative is no limit.
      * Past it a timeout is discarded.
      * An interval skips the stale tick and carries on from now, a cron from its next occurrence.
      */
@@ -60,6 +60,8 @@ export declare enum TimerEvent {
     timerStart = "timerStart",
     /** A timer's code ran. A timeout going off, an interval ticking or a cron coming round */
     timerFire = "timerFire",
+    /** A timer's code stopped on an error, with `$eventData[errorMessage]` saying what it was */
+    timerError = "timerError",
     /** A timer was cancelled by hand */
     timerCancel = "timerCancel",
     /** A timer was put on hold, keeping its record and what was left of its wait */
@@ -107,6 +109,8 @@ export interface ITimerEventData {
     dropReason?: string;
     /** Why the storage could not be opened. */
     failReason?: string;
+    /** The error a timer's code stopped on. */
+    errorMessage?: string;
     /** How late a timer was when startup reached it, in ms. */
     overdueBy?: number;
     /** How many stored timers startup picked back up. */

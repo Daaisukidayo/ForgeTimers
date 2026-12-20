@@ -14,28 +14,75 @@ exports.default = new forgescript_1.NativeFunction({
     unwrap: false,
     brackets: true,
     args: [
-        forgescript_1.Arg.requiredString("code", "The code to execute"),
-        forgescript_1.Arg.requiredString("expression", "The cron expression to run it on, such as 0 9 * * 1-5"),
-        forgescript_1.Arg.requiredString("name", "The name for this cron"),
-        forgescript_1.Arg.optionalString("timezone", "The zone to read the expression in, such as Europe/London"),
-        forgescript_1.Arg.optionalBoolean("persist", "Whether this cron is re-armed on startup, overriding cronConfig"),
-        forgescript_1.Arg.optionalTime("maxOverdue", "How stale a missed occurrence may be on startup before it is skipped"),
-        forgescript_1.Arg.optionalNumber("restoredTicksLimit", "How many occurrences missed while down to replay on startup, overriding cronConfig"),
+        {
+            name: "code",
+            description: "The code to execute",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.String,
+        },
+        {
+            name: "expression",
+            description: "The cron expression to run it on, such as 0 9 * * 1-5",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.String,
+        },
+        {
+            name: "name",
+            description: "The name for this cron",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.String,
+            check: (0, scheduling_1.nameFits)(__1.TimerKind.cron),
+        },
+        {
+            name: "timezone",
+            description: "The zone to read the expression in, such as Europe/London",
+            rest: false,
+            type: forgescript_1.ArgType.String,
+        },
+        {
+            name: "persist",
+            description: "Whether this cron is re-armed on startup, overriding cronConfig",
+            rest: false,
+            type: forgescript_1.ArgType.Boolean,
+        },
+        {
+            name: "maxOverdue",
+            description: "How stale a missed occurrence may be on startup before it is skipped",
+            rest: false,
+            type: forgescript_1.ArgType.Time,
+            check: (ms) => ms >= 0,
+        },
+        {
+            name: "restoredTicksLimit",
+            description: "How many occurrences missed while down to replay on startup, overriding cronConfig",
+            rest: false,
+            type: forgescript_1.ArgType.Number,
+            check: (limit) => limit >= 0,
+        },
+        {
+            name: "data",
+            description: "Anything to keep with this cron, read back with $timerData[data]",
+            rest: false,
+            type: forgescript_1.ArgType.String,
+        },
     ],
     async execute(ctx) {
         const code = this.data.fields[0];
-        const { args, return: rt } = await this["resolveMultipleArgs"](ctx, 1, 2, 3, 4, 5, 6);
+        const { args, return: rt } = await this["resolveMultipleArgs"](ctx, 1, 2, 3, 4, 5, 6, 7);
         if (!this["isValidReturnType"](rt))
             return rt;
-        const [expression, name, timezone, persist, maxOverdue, restoredTicksLimit] = args;
-        const invalid = (0, scheduling_1.schedulingError)(code, __1.TimerKind.cron, name, { maxOverdue, restoredTicksLimit });
+        const [expression, name, timezone, persist, maxOverdue, restoredTicksLimit, data] = args;
+        const invalid = (0, scheduling_1.schedulingError)(this, ctx, code);
         if (invalid)
-            return this.customError(invalid);
+            return invalid;
         const zone = timezone || ctx.timezone;
         const invalidCron = (0, cron_1.cronError)(expression, zone);
         if (invalidCron)
             return this.customError(`"${expression}" is not a cron expression: ${invalidCron}`);
-        const { runtime, run, carries } = (0, structures_1.snapshotRunner)(ctx, (tick) => this["resolveCode"](tick, code).catch(ctx.noop));
+        const { runtime, run, carries } = (0, structures_1.snapshotRunner)(ctx, (tick) => this["resolveCode"](tick, tick.watch(code)).catch(ctx.noop));
         const timer = new __1.Timer({
             ...(0, scheduling_1.originOf)(ctx),
             name,
@@ -44,6 +91,7 @@ exports.default = new forgescript_1.NativeFunction({
             cron: expression,
             timezone: zone,
             config: (0, overrides_1.overridesOf)({ persist, maxOverdue, restoredTicksLimit }),
+            data: data || null,
             vars: (0, structures_1.snapshotVars)(runtime, this.fn.name),
         });
         carries(timer);

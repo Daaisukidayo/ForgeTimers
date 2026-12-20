@@ -200,6 +200,65 @@ async function withSlowWritesOf(slow, fn) {
         harness.disarm();
     });
 });
+(0, node_test_1.describe)("cancelling a timer while something else is arming it", () => {
+    const live = (name, kind = harness_1.TimerKind.timeout) => harness.ext.timersManager.isLive(kind, name);
+    (0, node_test_1.it)("wins over a move still being written", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;n]");
+        await withSlowWrites(300, async () => {
+            const moved = (0, harness_1.run)(harness, "$extendTimer[timeout;n;-3600000]");
+            await sleep(100);
+            strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimer[timeout;n]"), "true");
+            await moved;
+        });
+        strict_1.default.equal(live("n"), false, "it was cancelled and is still armed");
+        await sleep(200);
+        strict_1.default.ok(!harness_1.marks.includes("ran"), "a cancelled timer ran");
+    });
+    (0, node_test_1.it)("wins over a schedule still being written", async () => {
+        await withSlowWrites(300, async () => {
+            const scheduled = (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;n]");
+            await sleep(100);
+            strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimeout[n]"), "true");
+            await scheduled;
+        });
+        strict_1.default.equal(live("n"), false, "it was cancelled and is still armed");
+        strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), null);
+    });
+    (0, node_test_1.it)("wins over a restore putting a late interval back on schedule", async () => {
+        harness.ext.options.intervalConfig = { maxOverdue: 1000 };
+        await (0, harness_1.persist)(new harness_1.Timer({ name: "pulse", kind: harness_1.TimerKind.interval, code: "$testMark[tick]", duration: 3_600_000 }), Date.now() - 60_000);
+        await withSlowWrites(300, async () => {
+            const booted = harness.ready();
+            await sleep(100);
+            strict_1.default.equal(await (0, harness_1.run)(harness, "$clearInterval[pulse]"), "true");
+            await booted;
+        });
+        strict_1.default.equal(live("pulse", harness_1.TimerKind.interval), false, "it was cancelled and is still armed");
+    });
+    (0, node_test_1.it)("leaves alone a timer scheduled under the name after the cancel", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[old];1h;n]");
+        await withSlowWrites(200, async () => {
+            const moved = (0, harness_1.run)(harness, "$extendTimer[timeout;n;10m]");
+            await sleep(50);
+            const cancelled = (0, harness_1.run)(harness, "$clearTimer[timeout;n]");
+            await sleep(50);
+            await Promise.all([moved, cancelled, (0, harness_1.run)(harness, "$setTimeout[$testMark[new];300;n]")]);
+        });
+        strict_1.default.equal(live("n"), true, "the cancel took the newer timer down");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("new"), 2000), "the newer timer never ran");
+    });
+    (0, node_test_1.it)("holds for $wipeTimers too, counting the timer once", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;n]");
+        await withSlowWrites(300, async () => {
+            const moved = (0, harness_1.run)(harness, "$extendTimer[timeout;n;10m]");
+            await sleep(100);
+            strict_1.default.equal(await (0, harness_1.run)(harness, "$wipeTimers"), "1");
+            await moved;
+        });
+        strict_1.default.equal(live("n"), false, "it was wiped and is still armed");
+        strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), null);
+    });
+});
 (0, node_test_1.describe)("a timeout whose code is already running", () => {
     (0, node_test_1.it)("can be neither held nor moved, since either would run it a second time", async () => {
         await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran]$wait[300];60;n]");

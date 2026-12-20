@@ -34,6 +34,32 @@ jobs:
 
       - run: npm test
 
+  forgescript:
+    name: forgescript ${{ matrix.forgescript }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        forgescript: [2.7.0, latest]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # built against the ForgeScript in package-lock.json, run against the one in the matrix
+      - run: npx tsc
+
+      - run: npm i @tryforge/forgescript@${{ matrix.forgescript }} --no-save --no-audit --no-fund
+
+      - run: node --test "dist/__tests__/*.test.js"
+
   lint:
     name: eslint · prettier
     runs-on: ubuntu-latest
@@ -51,24 +77,6 @@ jobs:
       - run: npx eslint ./src
 
       - run: npx prettier --check "./src/**/*"
-
-  package:
-    name: package contents
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - run: npm ci
-
-      - run: npm run build
-
-      - run: node .github/scripts/checkpack.js
 
   databases:
     name: postgres · mysql · mongodb

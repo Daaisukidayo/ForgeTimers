@@ -1,4 +1,4 @@
-import { CompiledFunction } from "@tryforge/forgescript"
+import { CompiledFunction, ErrorType, Return } from "@tryforge/forgescript"
 import { Timer } from "../structures"
 
 export enum TimerProperty {
@@ -19,11 +19,12 @@ export enum TimerProperty {
     messageID = "messageID",
     args = "args",
     config = "config",
+    data = "data",
 }
 
 export type ITimerFilter = [TimerProperty, string]
 
-export type IFilterResult = { ok: true; pairs: ITimerFilter[] } | { ok: false; reason: string }
+export type IFilterResult = { ok: true; pairs: ITimerFilter[] } | { ok: false; error: Return }
 
 /**
  * Objects go back as JSON, plain text would flatten them to [object Object].
@@ -58,22 +59,24 @@ export function textOf(timer: Timer, property: TimerProperty) {
 
 /**
  * Reads flat property and value pairs.
+ * @param fn The native reading them.
  * @param filters Arguments as given, each property followed by the value it must read as.
- * @returns The pairs, or why they could not be read.
+ * @returns The pairs, or the error they could not be read with.
  */
-export function readFilters(filters: string[]): IFilterResult {
-    if (filters.length % 2) {
-        const reason = `Every filter needs a property and a value, and "${filters.at(-1)}" was left without one.`
-        return { ok: false, reason }
-    }
-
+export function readFilters(fn: Pick<CompiledFunction, "error" | "data">, filters: string[]): IFilterResult {
     const pairs: ITimerFilter[] = []
 
     for (let i = 0; i < filters.length; i += 2) {
         const named = filters[i] as TimerProperty
 
         // "in" reaches the prototype, where toString would match every timer and __proto__ would throw
-        if (!Object.hasOwn(TimerProperties, named)) return { ok: false, reason: `"${named}" is not a timer property.` }
+        if (!Object.hasOwn(TimerProperties, named)) {
+            return { ok: false, error: fn.error(ErrorType.UnknownXName, "timer property", named) }
+        }
+
+        if (i + 1 === filters.length) {
+            return { ok: false, error: fn.error(ErrorType.MissingArg, fn.data.name, `value for ${named}`) }
+        }
 
         pairs.push([named, filters[i + 1]])
     }
@@ -115,4 +118,5 @@ export const TimerProperties: Record<TimerProperty, (timer: Timer) => unknown> =
     [TimerProperty.messageID]: (t) => t.messageID,
     [TimerProperty.args]: (t) => t.args ?? [],
     [TimerProperty.config]: (t) => t.config ?? {},
+    [TimerProperty.data]: (t) => t.data ?? null,
 }

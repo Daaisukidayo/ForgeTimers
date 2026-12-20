@@ -17,15 +17,21 @@ useHarness((booted) => (harness = booted), {
 })
 
 describe("a filter property", () => {
+    const fn = { error: () => null, data: { name: "$findTimer" } } as never
+
     it("is refused when it only exists on the prototype", () => {
         for (const named of ["toString", "constructor", "hasOwnProperty", "valueOf", "__proto__"]) {
-            const read = readFilters([named, "whatever"])
+            const read = readFilters(fn, [named, "whatever"])
             assert.equal(read.ok, false, `"${named}" was taken for a timer property`)
         }
     })
 
+    it("is refused when it is left without a value", () => {
+        assert.equal(readFilters(fn, ["authorID", "user-1", "kind"]).ok, false)
+    })
+
     it("is taken when it is a real one", () => {
-        const read = readFilters(["authorID", "user-1", "kind", "cron"])
+        const read = readFilters(fn, ["authorID", "user-1", "kind", "cron"])
 
         assert.equal(read.ok, true)
         assert.deepEqual(read.ok && read.pairs, [

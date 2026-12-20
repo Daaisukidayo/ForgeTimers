@@ -41,13 +41,12 @@ const ticks = () => harness_1.marks.filter((mark) => mark === "tick").length;
         strict_1.default.ok(said.some((line) => line.includes("postgres") && line.includes("not a backend")), `nothing was said about it: ${said}`);
         harness.disarm();
     });
-    (0, node_test_1.it)("says a negative maxOverdue throws every late timer away, and then does it", async () => {
+    (0, node_test_1.it)("says a negative maxOverdue is ignored, and runs the late timer", async () => {
         const { said, harness } = await boots({ timeoutConfig: { maxOverdue: -5 } }, async () => {
             await harness_1.Database.set(late("n", 1000));
         });
-        strict_1.default.ok(said.some((line) => line.includes("maxOverdue") && line.includes("throws away")), `nothing was said about it: ${said}`);
-        strict_1.default.ok(!(await (0, harness_1.waitFor)(() => harness_1.marks.includes("n"), 200)), "it ran anyway");
-        strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), null, "and the record survived");
+        strict_1.default.ok(said.some((line) => line.includes("timeoutConfig.maxOverdue") && line.includes("ignored")), `nothing was said about it: ${said}`);
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("n")), "a limit nobody can mean dropped the timer");
         harness.disarm();
     });
     (0, node_test_1.it)("leaves a zero maxOverdue alone, which is the documented no limit", async () => {
@@ -68,7 +67,7 @@ const ticks = () => harness_1.marks.filter((mark) => mark === "tick").length;
     });
     (0, node_test_1.it)("reviews a cron's config too, which it used to skip over entirely", async () => {
         const { said, harness } = await boots({ cronConfig: { maxOverdue: -5, restoredTicksLimit: -1 } });
-        strict_1.default.ok(said.some((line) => line.includes("cronConfig.maxOverdue") && line.includes("throws away")), `a negative maxOverdue went unmentioned: ${said}`);
+        strict_1.default.ok(said.some((line) => line.includes("cronConfig.maxOverdue") && line.includes("ignored")), `a negative maxOverdue went unmentioned: ${said}`);
         strict_1.default.ok(said.some((line) => line.includes("cronConfig.restoredTicksLimit") && line.includes("Infinity")), `a negative tick limit went unmentioned: ${said}`);
         harness.disarm();
     });
@@ -79,12 +78,12 @@ const ticks = () => harness_1.marks.filter((mark) => mark === "tick").length;
         strict_1.default.ok(await (0, harness_1.waitFor)(() => ticks() >= 5), `replayed ${ticks()} of the 5 missed ticks`);
         harness.disarm();
     });
-    (0, node_test_1.it)("replays whole ticks when the limit is not a whole number", async () => {
+    (0, node_test_1.it)("drops the fraction of a limit that is not a whole number", async () => {
         const { harness } = await boots({ intervalConfig: { restoredTicksLimit: 2.7 } }, async () => {
             await harness_1.Database.set(behind("b", 1000, 4500));
         });
-        strict_1.default.ok(await (0, harness_1.waitFor)(() => ticks() >= 3), `replayed ${ticks()}`);
-        strict_1.default.equal(ticks(), 3, "a fraction of a tick is still a tick");
+        // read before the next live tick, about 500ms away, could count as a replayed one
+        strict_1.default.equal(ticks(), 2, "2.7 replays 2");
         harness.disarm();
     });
     (0, node_test_1.it)("names an event nobody emits, and forgescript stops the boot over it", () => {

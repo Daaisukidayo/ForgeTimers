@@ -1,4 +1,4 @@
-import { Arg, ArgType, NativeFunction } from "@tryforge/forgescript"
+import { ArgType, NativeFunction } from "@tryforge/forgescript"
 import { ForgeTimers, TimerKind } from "../.."
 
 export default new NativeFunction({
@@ -8,7 +8,15 @@ export default new NativeFunction({
     aliases: ["$stopInterval", "$deleteInterval"],
     unwrap: true,
     brackets: true,
-    args: [Arg.requiredString("name", "The name of the interval")],
+    args: [
+        {
+            name: "name",
+            description: "The name of the interval",
+            rest: false,
+            required: true,
+            type: ArgType.String,
+        },
+    ],
     output: ArgType.Boolean,
     async execute(ctx, [name]) {
         const manager = ForgeTimers.of(ctx.client).timersManager

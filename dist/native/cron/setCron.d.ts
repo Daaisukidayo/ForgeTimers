@@ -1,4 +1,50 @@
-import { NativeFunction } from "@tryforge/forgescript";
-declare const _default: NativeFunction<[import("@tryforge/forgescript").IArg<import("@tryforge/forgescript").ArgType.String, true, false, import("@tryforge/forgescript").EnumLike>, import("@tryforge/forgescript").IArg<import("@tryforge/forgescript").ArgType.String, true, false, import("@tryforge/forgescript").EnumLike>, import("@tryforge/forgescript").IArg<import("@tryforge/forgescript").ArgType.String, true, false, import("@tryforge/forgescript").EnumLike>, import("@tryforge/forgescript").IArg<import("@tryforge/forgescript").ArgType.String, boolean, false, import("@tryforge/forgescript").EnumLike>, import("@tryforge/forgescript").IArg<import("@tryforge/forgescript").ArgType.Boolean, boolean, false, import("@tryforge/forgescript").EnumLike>, import("@tryforge/forgescript").IArg<import("@tryforge/forgescript").ArgType.Time, boolean, false, import("@tryforge/forgescript").EnumLike>, import("@tryforge/forgescript").IArg<import("@tryforge/forgescript").ArgType.Number, boolean, false, import("@tryforge/forgescript").EnumLike>], false>;
+import { ArgType, NativeFunction } from "@tryforge/forgescript";
+declare const _default: NativeFunction<[{
+    name: string;
+    description: string;
+    rest: false;
+    required: true;
+    type: ArgType.String;
+}, {
+    name: string;
+    description: string;
+    rest: false;
+    required: true;
+    type: ArgType.String;
+}, {
+    name: string;
+    description: string;
+    rest: false;
+    required: true;
+    type: ArgType.String;
+    check: (name: string) => boolean;
+}, {
+    name: string;
+    description: string;
+    rest: false;
+    type: ArgType.String;
+}, {
+    name: string;
+    description: string;
+    rest: false;
+    type: ArgType.Boolean;
+}, {
+    name: string;
+    description: string;
+    rest: false;
+    type: ArgType.Time;
+    check: (ms: any) => boolean;
+}, {
+    name: string;
+    description: string;
+    rest: false;
+    type: ArgType.Number;
+    check: (limit: any) => boolean;
+}, {
+    name: string;
+    description: string;
+    rest: false;
+    type: ArgType.String;
+}], false>;
 export default _default;
 //# sourceMappingURL=setCron.d.ts.map

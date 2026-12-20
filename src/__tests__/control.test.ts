@@ -46,6 +46,31 @@ describe("$rescheduleTimer", () => {
         assert.equal((await Database.get(TimerKind.interval, "beat"))!.duration, 0, "it is stored as it was given")
     })
 
+    it("fires a timeout moved onto a negative duration at once", async () => {
+        await run(harness, "$setTimeout[$testMark[ran];1h;n]")
+
+        assert.equal(await run(harness, "$rescheduleTimer[timeout;n;-5000]"), "true")
+        assert.ok(await waitFor(() => marks.includes("ran"), 2000), "it never fired")
+    })
+
+    it("refuses an endless duration, and leaves the timer as it was", async () => {
+        await run(harness, "$setTimeout[$testMark[ran];150;n]")
+
+        assert.equal(await run(harness, "$rescheduleTimer[timeout;n;Infinity]"), null)
+        assert.ok(await waitFor(() => marks.includes("ran"), 2000), "it was disarmed for good")
+    })
+
+    for (const blank of ["$get[unset]", " "]) {
+        it(`refuses a blank schedule, given as "${blank}", and leaves the timer as it was`, async () => {
+            await run(harness, "$setTimeout[$testMark[ran];1h;n]")
+            const before = (await Database.get(TimerKind.timeout, "n"))!
+
+            assert.equal(await run(harness, `$rescheduleTimer[timeout;n;${blank}]`), null)
+            assert.ok(!(await waitFor(() => marks.includes("ran"), 200)), "a blank schedule fired the timer at once")
+            assert.equal((await Database.get(TimerKind.timeout, "n"))?.fireAt, before.fireAt)
+        })
+    }
+
     it("still refuses a schedule it cannot read at all", async () => {
         await run(harness, "$setTimeout[$testMark[ran];1h;n]")
 
@@ -56,6 +81,219 @@ describe("$rescheduleTimer", () => {
         )
         assert.ok(!(await waitFor(() => marks.includes("ran"), 300)), "an unreadable schedule fired the timer at once")
         assert.ok(await Database.get(TimerKind.timeout, "n"), "and then spent its record")
+    })
+})
+
+describe("$extendTimer", () => {
+    it("moves the next run by the time given and keeps the schedule", async () => {
+        await run(harness, "$setTimeout[$testMark[ran];1h;n]")
+        const before = (await Database.get(TimerKind.timeout, "n"))!
+
+        assert.equal(await run(harness, "$extendTimer[timeout;n;30m]"), "true")
+
+        const after = (await Database.get(TimerKind.timeout, "n"))!
+        assert.equal(after.fireAt - before.fireAt, 1_800_000)
+        assert.equal(after.duration, before.duration, "only the next run moves, not the delay it was given")
+        assert.equal(harness.client.timeouts.has("n"), true, "it must still be armed")
+    })
+
+    it("brings a timer closer with a negative time, firing one already due at once", async () => {
+        await run(harness, "$setTimeout[$testMark[ran];1h;n]")
+
+        assert.equal(await run(harness, "$extendTimer[timeout;n;-3600000]"), "true")
+        assert.ok(await waitFor(() => marks.includes("ran"), 2000), "it never fired")
+    })
+
+    for (const [time, ms] of Object.entries({ "-10m": -600_000, "-1h": -3_600_000, "-600000": -600_000 })) {
+        it(`brings a timer closer by ${time}`, async () => {
+            await run(harness, "$setTimeout[$testMark[ran];5h;n]")
+            const before = (await Database.get(TimerKind.timeout, "n"))!
+
+            assert.equal(await run(harness, `$extendTimer[timeout;n;${time}]`), "true")
+            assert.equal((await Database.get(TimerKind.timeout, "n"))!.fireAt - before.fireAt, ms)
+        })
+    }
+
+    for (const time of ["banana", "-banana", "-", "--10m", "-Infinity", "$get[unset]", " "]) {
+        it(`refuses ${time}, and leaves the timer as it was`, async () => {
+            await run(harness, "$setTimeout[$testMark[ran];5h;n]")
+            const before = (await Database.get(TimerKind.timeout, "n"))!
+
+            assert.equal(await run(harness, `$extendTimer[timeout;n;${time}]`), null)
+            assert.equal((await Database.get(TimerKind.timeout, "n"))!.fireAt, before.fireAt)
+            assert.equal(harness.client.timeouts.has("n"), true, "refusing must leave it armed")
+        })
+    }
+
+    it("moves an interval's ticks along with it", async () => {
+        await run(harness, "$setInterval[$testMark[tick];1h;beat]")
+        const before = (await Database.get(TimerKind.interval, "beat"))!
+
+        assert.equal(await run(harness, "$extendTimer[interval;beat;1m]"), "true")
+
+        const after = (await Database.get(TimerKind.interval, "beat"))!
+        assert.equal(after.fireAt - before.fireAt, 60_000)
+        assert.equal(after.duration, 3_600_000, "the tick length stays")
+    })
+
+    it("pushes back a cron's next occurrence", async () => {
+        await run(harness, "$setCron[$testMark[ran];0 9 * * *;daily]")
+        const before = (await Database.get(TimerKind.cron, "daily"))!
+
+        assert.equal(await run(harness, "$extendTimer[cron;daily;1h]"), "true")
+
+        const after = (await Database.get(TimerKind.cron, "daily"))!
+        assert.equal(after.fireAt - before.fireAt, 3_600_000)
+        assert.equal(after.cron, "0 9 * * *", "the expression stays")
+    })
+
+    it("grows what a paused timer has left, and leaves it paused", async () => {
+        await run(harness, "$setTimeout[$testMark[ran];1h;n]")
+        await run(harness, "$pauseTimer[timeout;n]")
+        const before = (await Database.get(TimerKind.timeout, "n"))!
+
+        assert.equal(await run(harness, "$extendTimer[timeout;n;10m]"), "true")
+
+        const after = (await Database.get(TimerKind.timeout, "n"))!
+        assert.equal(after.timeLeft() - before.timeLeft(), 600_000)
+        assert.equal(after.isPaused(), true, "extending must not wake it")
+        assert.equal(harness.client.timeouts.has("n"), false, "and nothing may be armed for it")
+    })
+
+    it("keeps the extra time of a paused cron once it is resumed", async () => {
+        await run(harness, "$setCron[$testMark[ran];0 9 * * *;daily]")
+        const before = (await Database.get(TimerKind.cron, "daily"))!
+
+        await run(harness, "$pauseTimer[cron;daily]")
+        await run(harness, "$extendTimer[cron;daily;1h]")
+        await run(harness, "$resumeTimer[cron;daily]")
+
+        const after = (await Database.get(TimerKind.cron, "daily"))!
+        assert.equal(after.fireAt - before.fireAt, 3_600_000)
+    })
+
+    it("moves the next occurrence of a cron whose last one went by while it was paused", async () => {
+        const cron = new Timer({ name: "daily", kind: TimerKind.cron, code: "x", cron: "0 9 * * *" })
+        const upcoming = cron.fireAt
+        cron.pausedAt = Date.now() - 2 * 86_400_000
+        await persist(cron, upcoming - 2 * 86_400_000)
+
+        assert.equal(await run(harness, "$extendTimer[cron;daily;1h]"), "true")
+        await run(harness, "$resumeTimer[cron;daily]")
+
+        assert.equal((await Database.get(TimerKind.cron, "daily"))!.fireAt, upcoming + 3_600_000)
+    })
+
+    it("refuses to bring a cron closer, which would run one occurrence twice", async () => {
+        await run(harness, "$setCron[$testMark[ran];0 9 * * *;daily]")
+        const before = (await Database.get(TimerKind.cron, "daily"))!
+
+        assert.equal(await run(harness, "$extendTimer[cron;daily;-1000]"), "false")
+
+        assert.equal((await Database.get(TimerKind.cron, "daily"))!.fireAt, before.fireAt)
+        assert.equal(harness.client.crons.has("daily"), true, "refusing must leave it armed")
+    })
+
+    it("counts from now for a timer already overdue", async () => {
+        await persist(stored("late", 3_600_000), Date.now() - 3 * 3_600_000)
+
+        const asked = Date.now()
+        assert.equal(await run(harness, "$extendTimer[timeout;late;10m]"), "true")
+
+        const { fireAt } = (await Database.get(TimerKind.timeout, "late"))!
+        assert.ok(fireAt >= asked + 600_000, `it is due ${fireAt - asked}ms after the call`)
+        assert.ok(!(await waitFor(() => marks.includes("ran"), 200)), "it ran at once instead")
+    })
+
+    it("gives a paused timer the whole time even when nothing was left of its wait", async () => {
+        await run(harness, "$setTimeout[$testMark[ran];1h;n]")
+        await run(harness, "$pauseTimer[timeout;n]")
+
+        await run(harness, "$extendTimer[timeout;n;-7200000]")
+        await run(harness, "$extendTimer[timeout;n;1h]")
+
+        assert.equal((await Database.get(TimerKind.timeout, "n"))!.timeLeft(), 3_600_000)
+    })
+
+    it("refuses an endless time, and leaves the timer as it was", async () => {
+        await run(harness, "$setTimeout[$testMark[ran];150;n]")
+
+        assert.notEqual(await run(harness, "$extendTimer[timeout;n;Infinity]"), "true")
+        assert.ok(await waitFor(() => marks.includes("ran"), 2000), "it was disarmed for good")
+    })
+
+    it("stores whole milliseconds", async () => {
+        await run(harness, "$setTimeout[$testMark[ran];1h;n]")
+        await run(harness, "$extendTimer[timeout;n;1000.5]")
+
+        assert.ok(Number.isInteger((await Database.get(TimerKind.timeout, "n"))!.fireAt))
+    })
+
+    it("says no for a name nothing was scheduled under", async () => {
+        assert.equal(await run(harness, "$extendTimer[timeout;never;1h]"), "false")
+    })
+})
+
+describe("what a timer keeps with it", () => {
+    it("reads back the data it was scheduled with, from every kind", async () => {
+        await run(harness, "$setTimeout[x;1h;a;;;note a]")
+        await run(harness, "$setInterval[x;1h;b;;;;note b]")
+        await run(harness, "$setCron[x;0 9 * * *;c;;;;;note c]")
+
+        assert.equal(await run(harness, "$getTimer[timeout;a;data]"), "note a")
+        assert.equal(await run(harness, "$getTimer[interval;b;data]"), "note b")
+        assert.equal(await run(harness, "$getTimer[cron;c;data]"), "note c")
+    })
+
+    it("reads empty for a timer given none", async () => {
+        await run(harness, "$setTimeout[x;1h;n]")
+
+        assert.equal(await run(harness, "$getTimer[timeout;n;data]"), "")
+    })
+
+    it("can be searched for", async () => {
+        await run(harness, "$setTimeout[x;1h;a;;;giveaway]")
+        await run(harness, "$setTimeout[x;1h;b;;;reminder]")
+
+        const found = JSON.parse((await run(harness, "$findTimer[data;giveaway]")) as string)
+        assert.deepEqual(
+            found.map((timer: { name: string }) => timer.name),
+            ["a"]
+        )
+    })
+
+    it("is there for the timer's own code when it runs", async () => {
+        await run(harness, "$setTimeout[$testMark[own:$timerData[data]];50;n;;;mine]")
+
+        assert.ok(await waitFor(() => marks.includes("own:mine"), 2000), `it read ${marks}`)
+    })
+
+    it("is there for a timer given no name too", async () => {
+        await run(harness, "$setTimeout[$testMark[own:$timerData[data]];50;;;;mine]")
+
+        assert.ok(await waitFor(() => marks.some((mark) => mark.startsWith("own:")), 2000), "it never ran")
+        assert.ok(marks.includes("own:mine"), `it read ${marks}`)
+    })
+
+    it("is there for an interval given no name, next to the tick it makes next", async () => {
+        // an unnamed interval is registered nowhere, a real one would outlive the test with nothing to stop it
+        const schedule = require("../functions/schedule") as { setLongInterval: unknown }
+        const real = schedule.setLongInterval
+
+        let tick: () => unknown = () => assert.fail("the unnamed branch never ran")
+        schedule.setLongInterval = (_duration: number, fn: () => unknown) => void (tick = fn)
+
+        try {
+            await run(harness, "$setInterval[$testMark[beat:$timerData[data]:$timerData[timeLeft]];1h;;;;;mine]")
+        } finally {
+            schedule.setLongInterval = real
+        }
+
+        await tick()
+        const [, data, left] = marks.find((mark) => mark.startsWith("beat:"))!.split(":")
+
+        assert.equal(data, "mine")
+        assert.ok(Number(left) > 3_600_000, "it read the tick that just went by as the next one")
     })
 })
 

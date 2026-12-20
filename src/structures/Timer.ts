@@ -49,6 +49,11 @@ export interface IBaseTimerOptions {
      */
     config?: IStoredOverrides | null
 
+    /**
+     * Whatever the call asked to keep with the timer.
+     */
+    data?: string | null
+
     vars?: IPersistedVars
 }
 
@@ -246,6 +251,11 @@ export class Timer implements ITimer {
     public config?: IStoredOverrides | null
 
     /**
+     * Whatever the call asked to keep with the timer.
+     */
+    public data?: string | null
+
+    /**
      * Variables at scheduling time, the serializable ones.
      */
     public vars?: IPersistedVars
@@ -264,6 +274,7 @@ export class Timer implements ITimer {
         this.messageID = options?.messageID ?? null
         this.args = options?.args
         this.config = options?.config ?? null
+        this.data = options?.data ?? null
         this.vars = options?.vars
         this.timestamp = Date.now()
         this.pausedAt = null

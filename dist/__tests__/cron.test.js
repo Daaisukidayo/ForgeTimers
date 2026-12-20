@@ -65,6 +65,48 @@ function overdueCron(name, secondsAgo) {
         strict_1.default.equal((next - first) % 1000, 0, "it landed off the expression's own beat");
     });
 });
+(0, node_test_1.describe)("$cronNext", () => {
+    (0, node_test_1.it)("lists the next occurrences in order", async () => {
+        const listed = (await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;3;UTC]")).split(", ").map(Number);
+        strict_1.default.equal(listed.length, 3);
+        strict_1.default.equal(listed[0], (0, cron_1.nextRun)("0 9 * * *", Date.now(), "UTC"));
+        strict_1.default.equal(listed[1] - listed[0], 86_400_000, "a daily expression comes round a day apart");
+        strict_1.default.equal(listed[2] - listed[1], 86_400_000);
+    });
+    (0, node_test_1.it)("gives one by default, joined by the separator asked for", async () => {
+        const one = (await (0, harness_1.run)(harness, "$cronNext[0 9 * * *]"));
+        strict_1.default.ok(/^\d+$/.test(one), `expected one timestamp, got ${one}`);
+        const two = (await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;2;;|]"));
+        strict_1.default.equal(two.split("|").length, 2);
+    });
+    (0, node_test_1.it)("refuses an expression it cannot read", async () => {
+        strict_1.default.ok(!/^\d/.test(String(await (0, harness_1.run)(harness, "$cronNext[banana]"))), "it listed times for nonsense");
+    });
+    (0, node_test_1.it)("answers with an error $try can catch when a later occurrence is out of reach", async () => {
+        // a fifth monday in february comes round once in 28 years
+        const rare = "0 0 * 2 1#5";
+        strict_1.default.match(String(await (0, harness_1.run)(harness, `$cronNext[${rare};1;UTC]`)), /^\d+$/);
+        await (0, harness_1.run)(harness, `$try[$cronNext[${rare};2;UTC];$testMark[$env[why]];why]$testMark[went on]`);
+        strict_1.default.match(harness_1.marks[0] ?? "", /loop limit/);
+        strict_1.default.equal(harness_1.marks[1], "went on");
+    });
+    (0, node_test_1.it)("refuses a count it could never finish listing", async () => {
+        strict_1.default.ok(!/^\d/.test(String(await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;Infinity]"))), "it listed endless times");
+    });
+    (0, node_test_1.it)("refuses a count long enough to hold up the bot, and takes the longest one allowed", async () => {
+        strict_1.default.ok(!/^\d/.test(String(await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;51]"))), "it listed 51 times");
+        const most = (await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;50]"));
+        strict_1.default.equal(most.split(", ").length, 50);
+    });
+    (0, node_test_1.it)("refuses a count below one rather than answering nothing", async () => {
+        for (const count of ["0", "-3"]) {
+            strict_1.default.equal(await (0, harness_1.run)(harness, `$cronNext[0 9 * * *;${count}]`), null, `${count} went through`);
+        }
+    });
+    (0, node_test_1.it)("gives one when the count is skipped over for the zone", async () => {
+        strict_1.default.match(String(await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;;UTC]")), /^\d+$/);
+    });
+});
 (0, node_test_1.describe)("reading a cron back", () => {
     (0, node_test_1.it)("hands back the expression and the zone it was given", async () => {
         await (0, harness_1.run)(harness, "$setCron[x;0 9 * * 1-5;daily;Europe/Moscow]");

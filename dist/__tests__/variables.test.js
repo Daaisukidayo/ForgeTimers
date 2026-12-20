@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
+const forgescript_1 = require("@tryforge/forgescript");
 const harness_1 = require("./support/harness");
 let harness;
 (0, harness_1.useHarness)((booted) => (harness = booted));
@@ -43,6 +44,27 @@ const ticks = () => harness_1.marks.filter((mark) => mark.startsWith("saw:"));
         strict_1.default.deepEqual(ticks().slice(0, 3), ["saw:before", "saw:before", "saw:before"], "a tick inherited a write");
         const row = await harness_1.Database.get(harness_1.TimerKind.interval, "beat");
         strict_1.default.equal(row.vars.keywords.note, "before", "the stored snapshot was written over by a tick");
+    });
+});
+const containers = [];
+forgescript_1.FunctionManager.add(new forgescript_1.NativeFunction({
+    name: "$testContainer",
+    version: "1.0.0",
+    description: "Records the response container this run writes into, for the test suite",
+    unwrap: false,
+    execute(ctx) {
+        containers.push(ctx.container);
+        return this.success();
+    },
+}));
+(0, node_test_1.describe)("what a timer writes to its reply", () => {
+    (0, node_test_1.it)("never shares the reply of the command that scheduled it, nor of another tick", async () => {
+        containers.length = 0;
+        await (0, harness_1.run)(harness, "$testContainer$setInterval[$testContainer$testMark[saw:tick];50;beat]");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => ticks().length >= 2), "the interval never ticked enough to tell");
+        const [command, ...tickContainers] = containers;
+        strict_1.default.ok(!tickContainers.includes(command), "a tick wrote into the scheduling command's reply");
+        strict_1.default.notEqual(tickContainers[0], tickContainers[1], "two ticks shared one reply");
     });
 });
 //# sourceMappingURL=variables.test.js.map

@@ -10,6 +10,8 @@ var TimerEventProperty;
     TimerEventProperty["dropReason"] = "dropReason";
     /** Why the storage could not be opened */
     TimerEventProperty["failReason"] = "failReason";
+    /** The error a timer's code stopped on */
+    TimerEventProperty["errorMessage"] = "errorMessage";
     /** How late a timer was when startup reached it, in ms */
     TimerEventProperty["overdueBy"] = "overdueBy";
     /** How many stored timers startup picked back up */

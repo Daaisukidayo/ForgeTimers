@@ -117,7 +117,7 @@ export class ForgeTimers extends ForgeExtension {
             const max = config.maxOverdue
             if (max !== undefined && max < 0) {
                 Logger.warn(
-                    `${kind}Config.maxOverdue is ${max}, which throws away every ${kind} that comes back late. Use 0, or leave it out, for no limit.`
+                    `${kind}Config.maxOverdue is ${max}, which is ignored, a limit cannot be negative. Use 0, or leave it out, for no limit.`
                 )
             }
 

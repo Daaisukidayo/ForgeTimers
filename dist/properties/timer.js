@@ -7,6 +7,7 @@ exports.textOf = textOf;
 exports.readFilters = readFilters;
 exports.matches = matches;
 exports.readProperties = readProperties;
+const forgescript_1 = require("@tryforge/forgescript");
 var TimerProperty;
 (function (TimerProperty) {
     TimerProperty["id"] = "id";
@@ -26,6 +27,7 @@ var TimerProperty;
     TimerProperty["messageID"] = "messageID";
     TimerProperty["args"] = "args";
     TimerProperty["config"] = "config";
+    TimerProperty["data"] = "data";
 })(TimerProperty || (exports.TimerProperty = TimerProperty = {}));
 /**
  * Objects go back as JSON, plain text would flatten them to [object Object].
@@ -57,20 +59,21 @@ function textOf(timer, property) {
 }
 /**
  * Reads flat property and value pairs.
+ * @param fn The native reading them.
  * @param filters Arguments as given, each property followed by the value it must read as.
- * @returns The pairs, or why they could not be read.
+ * @returns The pairs, or the error they could not be read with.
  */
-function readFilters(filters) {
-    if (filters.length % 2) {
-        const reason = `Every filter needs a property and a value, and "${filters.at(-1)}" was left without one.`;
-        return { ok: false, reason };
-    }
+function readFilters(fn, filters) {
     const pairs = [];
     for (let i = 0; i < filters.length; i += 2) {
         const named = filters[i];
         // "in" reaches the prototype, where toString would match every timer and __proto__ would throw
-        if (!Object.hasOwn(exports.TimerProperties, named))
-            return { ok: false, reason: `"${named}" is not a timer property.` };
+        if (!Object.hasOwn(exports.TimerProperties, named)) {
+            return { ok: false, error: fn.error(forgescript_1.ErrorType.UnknownXName, "timer property", named) };
+        }
+        if (i + 1 === filters.length) {
+            return { ok: false, error: fn.error(forgescript_1.ErrorType.MissingArg, fn.data.name, `value for ${named}`) };
+        }
         pairs.push([named, filters[i + 1]]);
     }
     return { ok: true, pairs };
@@ -107,5 +110,6 @@ exports.TimerProperties = {
     [TimerProperty.messageID]: (t) => t.messageID,
     [TimerProperty.args]: (t) => t.args ?? [],
     [TimerProperty.config]: (t) => t.config ?? {},
+    [TimerProperty.data]: (t) => t.data ?? null,
 };
 //# sourceMappingURL=timer.js.map

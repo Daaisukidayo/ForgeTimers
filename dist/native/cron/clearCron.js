@@ -9,7 +9,15 @@ exports.default = new forgescript_1.NativeFunction({
     aliases: ["$stopCron", "$deleteCron"],
     unwrap: true,
     brackets: true,
-    args: [forgescript_1.Arg.requiredString("name", "The name of the cron")],
+    args: [
+        {
+            name: "name",
+            description: "The name of the cron",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.String,
+        },
+    ],
     output: forgescript_1.ArgType.Boolean,
     async execute(ctx, [name]) {
         const manager = __1.ForgeTimers.of(ctx.client).timersManager;

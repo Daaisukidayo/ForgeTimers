@@ -10,5 +10,5 @@ export default new NativeFunction({
     async execute(ctx) {
         const manager = ForgeTimers.of(ctx.client).timersManager
         return this.success(await manager.wipe())
-    }
+    },
 })

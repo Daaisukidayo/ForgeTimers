@@ -17,6 +17,24 @@ function breaks(...calls) {
     }
 }
 const timer = (name, kind = harness_1.TimerKind.timeout, duration = 50) => new harness_1.Timer({ name, kind, code: `$testMark[${name}]`, duration, channelID: "chan-1" });
+(0, node_test_1.describe)("a database that never opened", () => {
+    (0, node_test_1.it)("runs timers without writing a tick or a spent timeout down", async () => {
+        const writes = [];
+        (0, harness_1.patchDatabase)("set", () => async (t) => void writes.push(`set:${t.name}`));
+        (0, harness_1.patchDatabase)("delete", () => async (_kind, name) => (writes.push(`delete:${name}`), { affected: 0 }));
+        const ready = harness.ext.ready;
+        harness.ext.ready = Promise.resolve(false);
+        try {
+            await (0, harness_1.run)(harness, "$setInterval[$testMark[tick];50;beat]$setTimeout[$testMark[once];50;once]");
+            strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.filter((m) => m === "tick").length >= 2), "the interval stopped");
+            strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("once")), "the timeout never ran");
+            strict_1.default.deepEqual(writes, [], "it wrote to a storage that is not open");
+        }
+        finally {
+            harness.ext.ready = ready;
+        }
+    });
+});
 (0, node_test_1.describe)("a database that fails after startup", () => {
     (0, node_test_1.it)("keeps running a timer it could not write down", async () => {
         breaks("set");

@@ -37,11 +37,188 @@ const stored = (name, duration, code = "$testMark[ran]") => new harness_1.Timer(
         strict_1.default.ok(ticked, "the new schedule was never armed");
         strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "beat")).duration, 0, "it is stored as it was given");
     });
+    (0, node_test_1.it)("fires a timeout moved onto a negative duration at once", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;n]");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$rescheduleTimer[timeout;n;-5000]"), "true");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("ran"), 2000), "it never fired");
+    });
+    (0, node_test_1.it)("refuses an endless duration, and leaves the timer as it was", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];150;n]");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$rescheduleTimer[timeout;n;Infinity]"), null);
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("ran"), 2000), "it was disarmed for good");
+    });
+    for (const blank of ["$get[unset]", " "]) {
+        (0, node_test_1.it)(`refuses a blank schedule, given as "${blank}", and leaves the timer as it was`, async () => {
+            await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;n]");
+            const before = (await harness_1.Database.get(harness_1.TimerKind.timeout, "n"));
+            strict_1.default.equal(await (0, harness_1.run)(harness, `$rescheduleTimer[timeout;n;${blank}]`), null);
+            strict_1.default.ok(!(await (0, harness_1.waitFor)(() => harness_1.marks.includes("ran"), 200)), "a blank schedule fired the timer at once");
+            strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.timeout, "n"))?.fireAt, before.fireAt);
+        });
+    }
     (0, node_test_1.it)("still refuses a schedule it cannot read at all", async () => {
         await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;n]");
         strict_1.default.notEqual(await (0, harness_1.run)(harness, "$rescheduleTimer[timeout;n;banana]"), "true", "it reported a move it never made");
         strict_1.default.ok(!(await (0, harness_1.waitFor)(() => harness_1.marks.includes("ran"), 300)), "an unreadable schedule fired the timer at once");
         strict_1.default.ok(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), "and then spent its record");
+    });
+});
+(0, node_test_1.describe)("$extendTimer", () => {
+    (0, node_test_1.it)("moves the next run by the time given and keeps the schedule", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;n]");
+        const before = (await harness_1.Database.get(harness_1.TimerKind.timeout, "n"));
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$extendTimer[timeout;n;30m]"), "true");
+        const after = (await harness_1.Database.get(harness_1.TimerKind.timeout, "n"));
+        strict_1.default.equal(after.fireAt - before.fireAt, 1_800_000);
+        strict_1.default.equal(after.duration, before.duration, "only the next run moves, not the delay it was given");
+        strict_1.default.equal(harness.client.timeouts.has("n"), true, "it must still be armed");
+    });
+    (0, node_test_1.it)("brings a timer closer with a negative time, firing one already due at once", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;n]");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$extendTimer[timeout;n;-3600000]"), "true");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("ran"), 2000), "it never fired");
+    });
+    for (const [time, ms] of Object.entries({ "-10m": -600_000, "-1h": -3_600_000, "-600000": -600_000 })) {
+        (0, node_test_1.it)(`brings a timer closer by ${time}`, async () => {
+            await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];5h;n]");
+            const before = (await harness_1.Database.get(harness_1.TimerKind.timeout, "n"));
+            strict_1.default.equal(await (0, harness_1.run)(harness, `$extendTimer[timeout;n;${time}]`), "true");
+            strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.timeout, "n")).fireAt - before.fireAt, ms);
+        });
+    }
+    for (const time of ["banana", "-banana", "-", "--10m", "-Infinity", "$get[unset]", " "]) {
+        (0, node_test_1.it)(`refuses ${time}, and leaves the timer as it was`, async () => {
+            await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];5h;n]");
+            const before = (await harness_1.Database.get(harness_1.TimerKind.timeout, "n"));
+            strict_1.default.equal(await (0, harness_1.run)(harness, `$extendTimer[timeout;n;${time}]`), null);
+            strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.timeout, "n")).fireAt, before.fireAt);
+            strict_1.default.equal(harness.client.timeouts.has("n"), true, "refusing must leave it armed");
+        });
+    }
+    (0, node_test_1.it)("moves an interval's ticks along with it", async () => {
+        await (0, harness_1.run)(harness, "$setInterval[$testMark[tick];1h;beat]");
+        const before = (await harness_1.Database.get(harness_1.TimerKind.interval, "beat"));
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$extendTimer[interval;beat;1m]"), "true");
+        const after = (await harness_1.Database.get(harness_1.TimerKind.interval, "beat"));
+        strict_1.default.equal(after.fireAt - before.fireAt, 60_000);
+        strict_1.default.equal(after.duration, 3_600_000, "the tick length stays");
+    });
+    (0, node_test_1.it)("pushes back a cron's next occurrence", async () => {
+        await (0, harness_1.run)(harness, "$setCron[$testMark[ran];0 9 * * *;daily]");
+        const before = (await harness_1.Database.get(harness_1.TimerKind.cron, "daily"));
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$extendTimer[cron;daily;1h]"), "true");
+        const after = (await harness_1.Database.get(harness_1.TimerKind.cron, "daily"));
+        strict_1.default.equal(after.fireAt - before.fireAt, 3_600_000);
+        strict_1.default.equal(after.cron, "0 9 * * *", "the expression stays");
+    });
+    (0, node_test_1.it)("grows what a paused timer has left, and leaves it paused", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;n]");
+        await (0, harness_1.run)(harness, "$pauseTimer[timeout;n]");
+        const before = (await harness_1.Database.get(harness_1.TimerKind.timeout, "n"));
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$extendTimer[timeout;n;10m]"), "true");
+        const after = (await harness_1.Database.get(harness_1.TimerKind.timeout, "n"));
+        strict_1.default.equal(after.timeLeft() - before.timeLeft(), 600_000);
+        strict_1.default.equal(after.isPaused(), true, "extending must not wake it");
+        strict_1.default.equal(harness.client.timeouts.has("n"), false, "and nothing may be armed for it");
+    });
+    (0, node_test_1.it)("keeps the extra time of a paused cron once it is resumed", async () => {
+        await (0, harness_1.run)(harness, "$setCron[$testMark[ran];0 9 * * *;daily]");
+        const before = (await harness_1.Database.get(harness_1.TimerKind.cron, "daily"));
+        await (0, harness_1.run)(harness, "$pauseTimer[cron;daily]");
+        await (0, harness_1.run)(harness, "$extendTimer[cron;daily;1h]");
+        await (0, harness_1.run)(harness, "$resumeTimer[cron;daily]");
+        const after = (await harness_1.Database.get(harness_1.TimerKind.cron, "daily"));
+        strict_1.default.equal(after.fireAt - before.fireAt, 3_600_000);
+    });
+    (0, node_test_1.it)("moves the next occurrence of a cron whose last one went by while it was paused", async () => {
+        const cron = new harness_1.Timer({ name: "daily", kind: harness_1.TimerKind.cron, code: "x", cron: "0 9 * * *" });
+        const upcoming = cron.fireAt;
+        cron.pausedAt = Date.now() - 2 * 86_400_000;
+        await (0, harness_1.persist)(cron, upcoming - 2 * 86_400_000);
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$extendTimer[cron;daily;1h]"), "true");
+        await (0, harness_1.run)(harness, "$resumeTimer[cron;daily]");
+        strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.cron, "daily")).fireAt, upcoming + 3_600_000);
+    });
+    (0, node_test_1.it)("refuses to bring a cron closer, which would run one occurrence twice", async () => {
+        await (0, harness_1.run)(harness, "$setCron[$testMark[ran];0 9 * * *;daily]");
+        const before = (await harness_1.Database.get(harness_1.TimerKind.cron, "daily"));
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$extendTimer[cron;daily;-1000]"), "false");
+        strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.cron, "daily")).fireAt, before.fireAt);
+        strict_1.default.equal(harness.client.crons.has("daily"), true, "refusing must leave it armed");
+    });
+    (0, node_test_1.it)("counts from now for a timer already overdue", async () => {
+        await (0, harness_1.persist)(stored("late", 3_600_000), Date.now() - 3 * 3_600_000);
+        const asked = Date.now();
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$extendTimer[timeout;late;10m]"), "true");
+        const { fireAt } = (await harness_1.Database.get(harness_1.TimerKind.timeout, "late"));
+        strict_1.default.ok(fireAt >= asked + 600_000, `it is due ${fireAt - asked}ms after the call`);
+        strict_1.default.ok(!(await (0, harness_1.waitFor)(() => harness_1.marks.includes("ran"), 200)), "it ran at once instead");
+    });
+    (0, node_test_1.it)("gives a paused timer the whole time even when nothing was left of its wait", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;n]");
+        await (0, harness_1.run)(harness, "$pauseTimer[timeout;n]");
+        await (0, harness_1.run)(harness, "$extendTimer[timeout;n;-7200000]");
+        await (0, harness_1.run)(harness, "$extendTimer[timeout;n;1h]");
+        strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.timeout, "n")).timeLeft(), 3_600_000);
+    });
+    (0, node_test_1.it)("refuses an endless time, and leaves the timer as it was", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];150;n]");
+        strict_1.default.notEqual(await (0, harness_1.run)(harness, "$extendTimer[timeout;n;Infinity]"), "true");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("ran"), 2000), "it was disarmed for good");
+    });
+    (0, node_test_1.it)("stores whole milliseconds", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;n]");
+        await (0, harness_1.run)(harness, "$extendTimer[timeout;n;1000.5]");
+        strict_1.default.ok(Number.isInteger((await harness_1.Database.get(harness_1.TimerKind.timeout, "n")).fireAt));
+    });
+    (0, node_test_1.it)("says no for a name nothing was scheduled under", async () => {
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$extendTimer[timeout;never;1h]"), "false");
+    });
+});
+(0, node_test_1.describe)("what a timer keeps with it", () => {
+    (0, node_test_1.it)("reads back the data it was scheduled with, from every kind", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[x;1h;a;;;note a]");
+        await (0, harness_1.run)(harness, "$setInterval[x;1h;b;;;;note b]");
+        await (0, harness_1.run)(harness, "$setCron[x;0 9 * * *;c;;;;;note c]");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$getTimer[timeout;a;data]"), "note a");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$getTimer[interval;b;data]"), "note b");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$getTimer[cron;c;data]"), "note c");
+    });
+    (0, node_test_1.it)("reads empty for a timer given none", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[x;1h;n]");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$getTimer[timeout;n;data]"), "");
+    });
+    (0, node_test_1.it)("can be searched for", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[x;1h;a;;;giveaway]");
+        await (0, harness_1.run)(harness, "$setTimeout[x;1h;b;;;reminder]");
+        const found = JSON.parse((await (0, harness_1.run)(harness, "$findTimer[data;giveaway]")));
+        strict_1.default.deepEqual(found.map((timer) => timer.name), ["a"]);
+    });
+    (0, node_test_1.it)("is there for the timer's own code when it runs", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[own:$timerData[data]];50;n;;;mine]");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("own:mine"), 2000), `it read ${harness_1.marks}`);
+    });
+    (0, node_test_1.it)("is there for a timer given no name too", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[own:$timerData[data]];50;;;;mine]");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.some((mark) => mark.startsWith("own:")), 2000), "it never ran");
+        strict_1.default.ok(harness_1.marks.includes("own:mine"), `it read ${harness_1.marks}`);
+    });
+    (0, node_test_1.it)("is there for an interval given no name, next to the tick it makes next", async () => {
+        // an unnamed interval is registered nowhere, a real one would outlive the test with nothing to stop it
+        const schedule = require("../functions/schedule");
+        const real = schedule.setLongInterval;
+        let tick = () => strict_1.default.fail("the unnamed branch never ran");
+        schedule.setLongInterval = (_duration, fn) => void (tick = fn);
+        try {
+            await (0, harness_1.run)(harness, "$setInterval[$testMark[beat:$timerData[data]:$timerData[timeLeft]];1h;;;;;mine]");
+        }
+        finally {
+            schedule.setLongInterval = real;
+        }
+        await tick();
+        const [, data, left] = harness_1.marks.find((mark) => mark.startsWith("beat:")).split(":");
+        strict_1.default.equal(data, "mine");
+        strict_1.default.ok(Number(left) > 3_600_000, "it read the tick that just went by as the next one");
     });
 });
 (0, node_test_1.describe)("$pauseTimer and $resumeTimer", () => {

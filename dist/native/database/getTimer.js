@@ -10,14 +10,30 @@ exports.default = new forgescript_1.NativeFunction({
     unwrap: true,
     brackets: true,
     args: [
-        forgescript_1.Arg.requiredEnum(__1.TimerKind, "kind", "The kind of the timer to look for"),
-        forgescript_1.Arg.requiredString("name", "The name of the timer to get"),
-        forgescript_1.Arg.optionalEnum(timer_1.TimerProperty, "property", "The property of the timer to return")
+        {
+            name: "kind",
+            description: "The kind of the timer to look for",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.Enum,
+            enum: __1.TimerKind,
+        },
+        {
+            name: "name",
+            description: "The name of the timer to get",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.String,
+        },
+        {
+            name: "property",
+            description: "The property of the timer to return",
+            rest: false,
+            type: forgescript_1.ArgType.Enum,
+            enum: timer_1.TimerProperty,
+        },
     ],
-    output: [
-        forgescript_1.ArgType.Json,
-        forgescript_1.ArgType.Unknown
-    ],
+    output: [forgescript_1.ArgType.Json, forgescript_1.ArgType.Unknown],
     async execute(ctx, [kind, name, prop]) {
         if (!(await __1.ForgeTimers.of(ctx.client).ready))
             return this.success();
@@ -27,6 +43,6 @@ exports.default = new forgescript_1.NativeFunction({
         if (prop)
             return (0, timer_1.answer)(this, timer, prop);
         return this.successJSON((0, timer_1.readProperties)(timer));
-    }
+    },
 });
 //# sourceMappingURL=getTimer.js.map

@@ -30,6 +30,27 @@ function breaks(...calls: Parameters<typeof patchDatabase>[0][]) {
 const timer = (name: string, kind: GapKind = TimerKind.timeout, duration = 50) =>
     new Timer({ name, kind, code: `$testMark[${name}]`, duration, channelID: "chan-1" })
 
+describe("a database that never opened", () => {
+    it("runs timers without writing a tick or a spent timeout down", async () => {
+        const writes: string[] = []
+        patchDatabase("set", () => async (t) => void writes.push(`set:${t.name}`))
+        patchDatabase("delete", () => async (_kind, name) => (writes.push(`delete:${name}`), { affected: 0 }))
+
+        const ready = harness.ext.ready
+        harness.ext.ready = Promise.resolve(false)
+
+        try {
+            await run(harness, "$setInterval[$testMark[tick];50;beat]$setTimeout[$testMark[once];50;once]")
+
+            assert.ok(await waitFor(() => marks.filter((m) => m === "tick").length >= 2), "the interval stopped")
+            assert.ok(await waitFor(() => marks.includes("once")), "the timeout never ran")
+            assert.deepEqual(writes, [], "it wrote to a storage that is not open")
+        } finally {
+            harness.ext.ready = ready
+        }
+    })
+})
+
 describe("a database that fails after startup", () => {
     it("keeps running a timer it could not write down", async () => {
         breaks("set")

@@ -1,4 +1,4 @@
-import { Arg, ArgType, NativeFunction } from "@tryforge/forgescript"
+import { ArgType, NativeFunction } from "@tryforge/forgescript"
 import { Database, ForgeTimers } from "../.."
 import { matches, readFilters } from "../../properties/timer"
 
@@ -10,15 +10,21 @@ export default new NativeFunction({
     unwrap: true,
     brackets: true,
     args: [
-        Arg.restString("filters", "Property and value pairs, all of which have to match", true),
+        {
+            name: "filters",
+            description: "Property and value pairs, all of which have to match",
+            rest: true,
+            required: true,
+            type: ArgType.String,
+        },
     ],
     output: ArgType.Number,
     async execute(ctx, [filters]) {
         const extension = ForgeTimers.of(ctx.client)
         if (!(await extension.ready)) return this.success(0)
 
-        const read = readFilters(filters)
-        if (!read.ok) return this.customError(read.reason)
+        const read = readFilters(this, filters)
+        if (!read.ok) return read.error
 
         const doomed = (await Database.getAll()).filter((timer) => matches(timer, read.pairs))
 

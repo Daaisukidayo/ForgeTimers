@@ -96,6 +96,10 @@ class Timer {
      */
     config;
     /**
+     * Whatever the call asked to keep with the timer.
+     */
+    data;
+    /**
      * Variables at scheduling time, the serializable ones.
      */
     vars;
@@ -113,6 +117,7 @@ class Timer {
         this.messageID = options?.messageID ?? null;
         this.args = options?.args;
         this.config = options?.config ?? null;
+        this.data = options?.data ?? null;
         this.vars = options?.vars;
         this.timestamp = Date.now();
         this.pausedAt = null;

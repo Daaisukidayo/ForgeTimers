@@ -48,6 +48,10 @@ let harness;
         strict_1.default.equal(row.messageID, null, "there is no message for a restart to come back to");
         strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("fired:user-9"), 2000), "it never ran");
     });
+    (0, node_test_1.it)("refuses an endless wait, which would never fire and could not be stored", async () => {
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$setTimeout[x;Infinity;endless]"), null);
+        strict_1.default.equal(harness.client.timeouts.has("endless"), false, "it was armed anyway");
+    });
     (0, node_test_1.it)("leaves an unnamed timeout out of the database", async () => {
         await (0, harness_1.run)(harness, "$setTimeout[x;1s]");
         strict_1.default.equal((await harness_1.Database.getAll()).length, 0);
@@ -101,6 +105,10 @@ let harness;
         strict_1.default.equal(row.kind, harness_1.TimerKind.interval);
         strict_1.default.equal(row.duration, 300_000);
         strict_1.default.equal(harness.client.intervals.has("pulse"), true);
+    });
+    (0, node_test_1.it)("refuses an endless tick, which would never come and could not be stored", async () => {
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$setInterval[x;Infinity;endless]"), null);
+        strict_1.default.equal(harness.client.intervals.has("endless"), false, "it was armed anyway");
     });
     (0, node_test_1.it)("leaves an unnamed interval out of the database, the way an unnamed timeout is left out", async () => {
         // an unnamed interval is registered nowhere, a real one would outlive the test with nothing to stop it

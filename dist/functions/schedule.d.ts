@@ -14,5 +14,5 @@ export declare function setLongTimeout(delay: number, fn: () => void, onArm?: (h
  * @param onArm Gets every chunk's handle. Cancel the latest one, not the first.
  * @returns First chunk's handle.
  */
-export declare function setLongInterval(duration: number, fn: () => void | Promise<void>, onArm?: (handle: NodeJS.Timeout) => void): NodeJS.Timeout;
+export declare function setLongInterval(duration: number, fn: () => unknown, onArm?: (handle: NodeJS.Timeout) => void): NodeJS.Timeout;
 //# sourceMappingURL=schedule.d.ts.map

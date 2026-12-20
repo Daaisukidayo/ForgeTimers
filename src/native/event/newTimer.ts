@@ -1,4 +1,4 @@
-import { Arg, ArgType, NativeFunction } from "@tryforge/forgescript"
+import { ArgType, NativeFunction } from "@tryforge/forgescript"
 import { answer, TimerProperty } from "../../properties/timer"
 
 export default new NativeFunction({
@@ -7,7 +7,16 @@ export default new NativeFunction({
     description: "Retrieves a timer as the event left it",
     unwrap: true,
     brackets: true,
-    args: [Arg.requiredEnum(TimerProperty, "property", "The property to pull")],
+    args: [
+        {
+            name: "property",
+            description: "The property to pull",
+            rest: false,
+            required: true,
+            type: ArgType.Enum,
+            enum: TimerProperty,
+        },
+    ],
     output: [ArgType.Json, ArgType.Unknown],
     execute(ctx, [property]) {
         const fresh = ctx.states?.timer?.new

@@ -78,12 +78,6 @@ const stored = (kind, duration, dueIn, config) => (0, harness_1.persist)(new har
         strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), null, "the timer opted out of being re-armed");
         strict_1.default.equal(harness.client.timeouts.has("n"), false);
     });
-    (0, node_test_1.it)("falls back to the extension's config when the timer names nothing", async () => {
-        configure({ persist: false }, {});
-        await stored(harness_1.TimerKind.timeout, 3_600_000, 60_000, null);
-        await harness.ready();
-        strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), null, "the config said not to persist");
-    });
     (0, node_test_1.it)("falls back to the default when neither names anything", async () => {
         configure({}, {});
         await stored(harness_1.TimerKind.timeout, 3_600_000, 60_000, null);

@@ -11,16 +11,22 @@ exports.default = new forgescript_1.NativeFunction({
     unwrap: true,
     brackets: true,
     args: [
-        forgescript_1.Arg.restString("filters", "Property and value pairs, all of which have to match", true),
+        {
+            name: "filters",
+            description: "Property and value pairs, all of which have to match",
+            rest: true,
+            required: true,
+            type: forgescript_1.ArgType.String,
+        },
     ],
     output: forgescript_1.ArgType.Number,
     async execute(ctx, [filters]) {
         const extension = __1.ForgeTimers.of(ctx.client);
         if (!(await extension.ready))
             return this.success(0);
-        const read = (0, timer_1.readFilters)(filters);
+        const read = (0, timer_1.readFilters)(this, filters);
         if (!read.ok)
-            return this.customError(read.reason);
+            return read.error;
         const doomed = (await __1.Database.getAll()).filter((timer) => (0, timer_1.matches)(timer, read.pairs));
         let cleared = 0;
         for (const timer of doomed) {

@@ -55,6 +55,12 @@ describe("$setTimeout", () => {
         assert.ok(await waitFor(() => marks.includes("fired:user-9"), 2000), "it never ran")
     })
 
+    it("refuses an endless wait, which would never fire and could not be stored", async () => {
+        assert.equal(await run(harness, "$setTimeout[x;Infinity;endless]"), null)
+
+        assert.equal(harness.client.timeouts.has("endless"), false, "it was armed anyway")
+    })
+
     it("leaves an unnamed timeout out of the database", async () => {
         await run(harness, "$setTimeout[x;1s]")
         assert.equal((await Database.getAll()).length, 0)
@@ -121,6 +127,12 @@ describe("$setInterval", () => {
         assert.equal(row.kind, TimerKind.interval)
         assert.equal(row.duration, 300_000)
         assert.equal(harness.client.intervals.has("pulse"), true)
+    })
+
+    it("refuses an endless tick, which would never come and could not be stored", async () => {
+        assert.equal(await run(harness, "$setInterval[x;Infinity;endless]"), null)
+
+        assert.equal(harness.client.intervals.has("endless"), false, "it was armed anyway")
     })
 
     it("leaves an unnamed interval out of the database, the way an unnamed timeout is left out", async () => {

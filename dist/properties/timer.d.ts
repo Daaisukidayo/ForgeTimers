@@ -1,4 +1,4 @@
-import { CompiledFunction } from "@tryforge/forgescript";
+import { CompiledFunction, Return } from "@tryforge/forgescript";
 import { Timer } from "../structures";
 export declare enum TimerProperty {
     id = "id",
@@ -17,7 +17,8 @@ export declare enum TimerProperty {
     authorID = "authorID",
     messageID = "messageID",
     args = "args",
-    config = "config"
+    config = "config",
+    data = "data"
 }
 export type ITimerFilter = [TimerProperty, string];
 export type IFilterResult = {
@@ -25,7 +26,7 @@ export type IFilterResult = {
     pairs: ITimerFilter[];
 } | {
     ok: false;
-    reason: string;
+    error: Return;
 };
 /**
  * Objects go back as JSON, plain text would flatten them to [object Object].
@@ -38,7 +39,7 @@ export declare function isStructured(value: unknown): value is object;
  * @param timer Timer to read.
  * @param property Property to answer with.
  */
-export declare function answer(fn: Pick<CompiledFunction, "success" | "successJSON">, timer: Timer, property: TimerProperty): import("@tryforge/forgescript").Return<import("@tryforge/forgescript").ReturnType.Success>;
+export declare function answer(fn: Pick<CompiledFunction, "success" | "successJSON">, timer: Timer, property: TimerProperty): Return<import("@tryforge/forgescript").ReturnType.Success>;
 /**
  * A property as text, the form every filter compares against.
  * @param timer Timer to read.
@@ -47,10 +48,11 @@ export declare function answer(fn: Pick<CompiledFunction, "success" | "successJS
 export declare function textOf(timer: Timer, property: TimerProperty): string;
 /**
  * Reads flat property and value pairs.
+ * @param fn The native reading them.
  * @param filters Arguments as given, each property followed by the value it must read as.
- * @returns The pairs, or why they could not be read.
+ * @returns The pairs, or the error they could not be read with.
  */
-export declare function readFilters(filters: string[]): IFilterResult;
+export declare function readFilters(fn: Pick<CompiledFunction, "error" | "data">, filters: string[]): IFilterResult;
 /**
  * Whether a timer matches every pair.
  * @param timer Timer to check.

@@ -7,6 +7,8 @@ var TimerEvent;
     TimerEvent["timerStart"] = "timerStart";
     /** A timer's code ran. A timeout going off, an interval ticking or a cron coming round */
     TimerEvent["timerFire"] = "timerFire";
+    /** A timer's code stopped on an error, with `$eventData[errorMessage]` saying what it was */
+    TimerEvent["timerError"] = "timerError";
     /** A timer was cancelled by hand */
     TimerEvent["timerCancel"] = "timerCancel";
     /** A timer was put on hold, keeping its record and what was left of its wait */

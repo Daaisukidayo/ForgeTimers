@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import { Context, FunctionManager, NativeFunction } from "@tryforge/forgescript"
 import {
     Database,
     marked,
@@ -65,5 +66,33 @@ describe("what a timer writes to its own variables", () => {
 
         const row = await Database.get(TimerKind.interval, "beat")
         assert.equal(row!.vars!.keywords!.note, "before", "the stored snapshot was written over by a tick")
+    })
+})
+
+const containers: unknown[] = []
+
+FunctionManager.add(
+    new NativeFunction({
+        name: "$testContainer",
+        version: "1.0.0",
+        description: "Records the response container this run writes into, for the test suite",
+        unwrap: false,
+        execute(ctx: Context) {
+            containers.push(ctx.container)
+            return this.success()
+        },
+    })
+)
+
+describe("what a timer writes to its reply", () => {
+    it("never shares the reply of the command that scheduled it, nor of another tick", async () => {
+        containers.length = 0
+        await run(harness, "$testContainer$setInterval[$testContainer$testMark[saw:tick];50;beat]")
+
+        assert.ok(await waitFor(() => ticks().length >= 2), "the interval never ticked enough to tell")
+        const [command, ...tickContainers] = containers
+
+        assert.ok(!tickContainers.includes(command), "a tick wrote into the scheduling command's reply")
+        assert.notEqual(tickContainers[0], tickContainers[1], "two ticks shared one reply")
     })
 })

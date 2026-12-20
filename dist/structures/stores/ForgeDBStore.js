@@ -31,6 +31,7 @@ const columns = {
     messageID: { type: "varchar", nullable: true },
     args: { type: "simple-json", nullable: true },
     config: { type: "simple-json", nullable: true },
+    data: { type: "text", nullable: true },
     vars: { type: "simple-json", nullable: true },
 };
 exports.TimerSchema = new typeorm_1.EntitySchema({

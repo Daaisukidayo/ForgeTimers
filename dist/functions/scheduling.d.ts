@@ -1,14 +1,17 @@
-import { Context, IExtendedCompiledFunctionField } from "@tryforge/forgescript";
+import { CompiledFunction, Context, IExtendedCompiledFunctionField } from "@tryforge/forgescript";
 import { TimerKind } from "../structures";
-import { ITimerOverrides } from "../types";
 /**
- * What a scheduling call got wrong, null when nothing. The first problem wins.
+ * The error a scheduling call fails with, null when it can go ahead.
+ * @param fn The scheduling native.
+ * @param ctx Context of the scheduling call.
  * @param code The code field. Only forgescript 2.7.0 and newer keep its raw text.
- * @param kind Kind being scheduled.
- * @param name Name it goes under, empty for an unnamed one.
- * @param overrides Options the call spelled out.
  */
-export declare function schedulingError(code: IExtendedCompiledFunctionField, kind: TimerKind, name: string | undefined, { maxOverdue, restoredTicksLimit }: ITimerOverrides): string | null;
+export declare function schedulingError(fn: Pick<CompiledFunction, "error">, ctx: Context, code: IExtendedCompiledFunctionField): import("@tryforge/forgescript").Return<import("@tryforge/forgescript").ReturnType.Error> | null;
+/**
+ * Arg check that a name fits the key column of its kind.
+ * @param kind Kind the name goes under.
+ */
+export declare function nameFits(kind: TimerKind): (name: string) => boolean;
 /**
  * Where a timer was scheduled from. The same fields for every kind.
  * @param ctx Context of the scheduling call.

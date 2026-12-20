@@ -1,9 +1,9 @@
-import { Arg, IExtendedCompiledFunctionField, NativeFunction } from "@tryforge/forgescript"
+import { ArgType, IExtendedCompiledFunctionField, NativeFunction } from "@tryforge/forgescript"
 import { ForgeTimers, Timer, TimerKind } from "../.."
 import { snapshotRunner, snapshotVars } from "../../structures"
 import { setLongInterval } from "../../functions/schedule"
 import { overridesOf } from "../../functions/overrides"
-import { originOf, schedulingError } from "../../functions/scheduling"
+import { nameFits, originOf, schedulingError } from "../../functions/scheduling"
 
 export default new NativeFunction({
     name: "$setInterval",
@@ -12,48 +12,92 @@ export default new NativeFunction({
     unwrap: false,
     brackets: true,
     args: [
-        Arg.requiredString("code", "The code to execute"),
-        Arg.optionalTime("time", "How long to wait for before running this code"),
-        Arg.optionalString("name", "The name for this interval"),
-        Arg.optionalBoolean("persist", "Whether this interval is re-armed on startup, overriding intervalConfig"),
-        Arg.optionalTime(
-            "maxOverdue",
-            "How stale a missed tick may be on startup before it is skipped, overriding intervalConfig"
-        ),
-        Arg.optionalNumber(
-            "restoredTicksLimit",
-            "How many ticks missed while down to replay on startup, overriding intervalConfig"
-        ),
+        {
+            name: "code",
+            description: "The code to execute",
+            rest: false,
+            required: true,
+            type: ArgType.String,
+        },
+        {
+            name: "time",
+            description: "How long to wait for before running this code",
+            rest: false,
+            type: ArgType.Time,
+            check: Number.isFinite,
+        },
+        {
+            name: "name",
+            description: "The name for this interval",
+            rest: false,
+            type: ArgType.String,
+            check: nameFits(TimerKind.interval),
+        },
+        {
+            name: "persist",
+            description: "Whether this interval is re-armed on startup, overriding intervalConfig",
+            rest: false,
+            type: ArgType.Boolean,
+        },
+        {
+            name: "maxOverdue",
+            description: "How stale a missed tick may be on startup before it is skipped, overriding intervalConfig",
+            rest: false,
+            type: ArgType.Time,
+            check: (ms) => ms >= 0,
+        },
+        {
+            name: "restoredTicksLimit",
+            description: "How many ticks missed while down to replay on startup, overriding intervalConfig",
+            rest: false,
+            type: ArgType.Number,
+            check: (limit) => limit >= 0,
+        },
+        {
+            name: "data",
+            description: "Anything to keep with this interval, read back with $timerData[data]",
+            rest: false,
+            type: ArgType.String,
+        },
     ],
     async execute(ctx) {
         const code = this.data.fields![0] as IExtendedCompiledFunctionField
 
-        const { args, return: rt } = await this["resolveMultipleArgs"](ctx, 1, 2, 3, 4, 5)
+        const { args, return: rt } = await this["resolveMultipleArgs"](ctx, 1, 2, 3, 4, 5, 6)
         if (!this["isValidReturnType"](rt)) return rt
-        const [time, name, persist, maxOverdue, restoredTicksLimit] = args
+        const [time, name, persist, maxOverdue, restoredTicksLimit, data] = args
 
-        const invalid = schedulingError(code, TimerKind.interval, name, { maxOverdue, restoredTicksLimit })
-        if (invalid) return this.customError(invalid)
+        const invalid = schedulingError(this, ctx, code)
+        if (invalid) return invalid
 
         const duration = time || 0
-        const { runtime, run, carries } = snapshotRunner(ctx, (tick) => this["resolveCode"](tick, code).catch(ctx.noop))
-
-        if (!name) {
-            setLongInterval(duration, run)
-            return this.success()
-        }
+        const { runtime, run, carries } = snapshotRunner(ctx, (tick) =>
+            this["resolveCode"](tick, tick.watch(code)).catch(ctx.noop)
+        )
 
         const timer = new Timer({
             ...originOf(ctx),
-            name,
+            name: name || "",
             kind: TimerKind.interval,
             code: code.rawValue!,
             duration,
             config: overridesOf({ persist, maxOverdue, restoredTicksLimit }),
-            vars: snapshotVars(runtime, this.fn.name),
+            data: data || null,
+            // only a record needs them, and it warns about the ones it cannot keep
+            vars: name ? snapshotVars(runtime, this.fn.name) : undefined,
         })
 
-        carries(timer)
+        // an unnamed one has no record for its code to read, only the data it was given
+        if (name || data) carries(timer)
+
+        if (!name) {
+            setLongInterval(duration, () => {
+                timer.advance()
+                return run()
+            })
+            return this.success()
+        }
+
         await ForgeTimers.of(ctx.client).timersManager.start(timer, run)
 
         return this.success()

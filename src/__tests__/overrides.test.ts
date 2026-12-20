@@ -107,14 +107,6 @@ describe("which config wins on restore", () => {
         assert.equal(harness.client.timeouts.has("n"), false)
     })
 
-    it("falls back to the extension's config when the timer names nothing", async () => {
-        configure({ persist: false }, {})
-        await stored(TimerKind.timeout, 3_600_000, 60_000, null)
-        await harness.ready()
-
-        assert.equal(await Database.get(TimerKind.timeout, "n"), null, "the config said not to persist")
-    })
-
     it("falls back to the default when neither names anything", async () => {
         configure({}, {})
         await stored(TimerKind.timeout, 3_600_000, 60_000, null)

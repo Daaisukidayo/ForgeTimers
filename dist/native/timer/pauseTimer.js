@@ -9,8 +9,21 @@ exports.default = new forgescript_1.NativeFunction({
     unwrap: true,
     brackets: true,
     args: [
-        forgescript_1.Arg.requiredEnum(__1.TimerKind, "kind", "The kind of the timer to pause"),
-        forgescript_1.Arg.requiredString("name", "The name of the timer to pause"),
+        {
+            name: "kind",
+            description: "The kind of the timer to pause",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.Enum,
+            enum: __1.TimerKind,
+        },
+        {
+            name: "name",
+            description: "The name of the timer to pause",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.String,
+        },
     ],
     output: forgescript_1.ArgType.Boolean,
     async execute(ctx, [kind, name]) {

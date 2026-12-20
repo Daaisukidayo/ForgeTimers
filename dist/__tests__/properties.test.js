@@ -19,14 +19,18 @@ let harness;
     },
 });
 (0, node_test_1.describe)("a filter property", () => {
+    const fn = { error: () => null, data: { name: "$findTimer" } };
     (0, node_test_1.it)("is refused when it only exists on the prototype", () => {
         for (const named of ["toString", "constructor", "hasOwnProperty", "valueOf", "__proto__"]) {
-            const read = (0, timer_1.readFilters)([named, "whatever"]);
+            const read = (0, timer_1.readFilters)(fn, [named, "whatever"]);
             strict_1.default.equal(read.ok, false, `"${named}" was taken for a timer property`);
         }
     });
+    (0, node_test_1.it)("is refused when it is left without a value", () => {
+        strict_1.default.equal((0, timer_1.readFilters)(fn, ["authorID", "user-1", "kind"]).ok, false);
+    });
     (0, node_test_1.it)("is taken when it is a real one", () => {
-        const read = (0, timer_1.readFilters)(["authorID", "user-1", "kind", "cron"]);
+        const read = (0, timer_1.readFilters)(fn, ["authorID", "user-1", "kind", "cron"]);
         strict_1.default.equal(read.ok, true);
         strict_1.default.deepEqual(read.ok && read.pairs, [
             ["authorID", "user-1"],

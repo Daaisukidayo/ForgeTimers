@@ -1,5 +1,5 @@
 .github
-database
+/database
 dist
 docs
 metadata

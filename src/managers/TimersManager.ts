@@ -28,6 +28,9 @@ interface IRestoreFailure {
 interface IRunOutcome {
     /** False only on a discord outage. */
     ran: boolean
+
+    /** The error the code stopped on, if any. */
+    failure?: string
 }
 
 export interface IStopResult {
@@ -88,22 +91,20 @@ export class TimersManager {
     /**
      * Arms and stores a new timer. Anything under the same name gets replaced.
      * @param timer Timer to start.
-     * @param run Its code, already bound to the calling context.
+     * @param run Its code, already bound to the calling context. Resolves to the error it stopped on, if any.
      */
-    public async start(timer: Timer, run: () => Promise<void>) {
+    public async start(timer: Timer, run: () => Promise<string | undefined>) {
         const persisted = await this.timers.ready
 
         if (this.clear(timer.kind, timer.name)) {
             Logger.warn(`Replacing existing ${timer.kind} "${timer.name}"`)
         }
 
-        if (persisted) await this._save(timer)
-
         // a live run has its target already, no outage to hit
-        this._arm(timer, async () => {
-            await run()
-            return { ran: true }
-        })
+        const runner: Runner = async () => ({ ran: true, failure: await run() })
+
+        if (persisted) await this._saveAndArm(timer, runner)
+        else this._arm(timer, runner)
 
         this._report(TimerEvent.timerStart, timer)
         return timer
@@ -166,7 +167,7 @@ export class TimersManager {
 
     /**
      * Read, change and write in one queue turn.
-     * Inside `change` write through Database directly, `_save` would wait on itself.
+     * Inside `change` write through Database directly, `_saveAndArm` would wait on itself.
      * @param kind Timer kind.
      * @param name Timer name.
      * @param change Gets the stored timer, or null.
@@ -179,11 +180,15 @@ export class TimersManager {
     }
 
     /**
-     * Queued write of the timer as it is now.
+     * Writes the timer and arms it in one queue turn. Armed after it, a cancel next in line would miss it.
      * @param timer Timer to write.
+     * @param run What it runs.
      */
-    private _save(timer: Timer) {
-        return this._queue(timer.kind, timer.name, () => Database.set(timer)).catch(Logger.error)
+    private _saveAndArm(timer: Timer, run: Runner) {
+        return this._queue(timer.kind, timer.name, async () => {
+            await Database.set(timer).catch(Logger.error)
+            this._arm(timer, run)
+        })
     }
 
     /**
@@ -193,16 +198,18 @@ export class TimersManager {
      */
     private _saveHeld(timer: Timer, owns: () => boolean) {
         return this._queue(timer.kind, timer.name, async () => {
-            if (owns()) await Database.set(timer)
+            if (owns() && (await this.timers.ready)) await Database.set(timer)
         }).catch(Logger.error)
     }
 
     /**
-     * Queued delete of the row.
+     * Queued delete of the row. Skipped with no backend.
      * @param timer Timer to forget.
      */
     private _forget(timer: Timer) {
-        return this._queue(timer.kind, timer.name, () => Database.delete(timer.kind, timer.name)).catch(Logger.error)
+        return this._queue(timer.kind, timer.name, async () => {
+            if (await this.timers.ready) await Database.delete(timer.kind, timer.name)
+        }).catch(Logger.error)
     }
 
     /**
@@ -216,6 +223,7 @@ export class TimersManager {
 
         try {
             const outcome = await run()
+            this._reportError(timer, outcome)
             if (!owns()) return
 
             this.client.timeouts.delete(timer.name)
@@ -247,10 +255,19 @@ export class TimersManager {
      * @param previous For `$oldTimer`.
      */
     private _report(name: TimerEvent, timer: Timer, event?: ITimerEventData, previous?: Timer) {
-        const { emitter } = this.timers
-        if (!emitter.listenerCount(name)) return
+        if (!this._listened(name)) return
 
-        emitSafely(emitter, name, { timer, event, previous })
+        // an armed timer keeps ticking while a listener awaits
+        emitSafely(this.timers.emitter, name, { timer: this._snapshot(timer), event, previous })
+    }
+
+    /**
+     * timerError, when the run stopped on one.
+     * @param timer Timer whose code ran.
+     * @param outcome How the run went.
+     */
+    private _reportError(timer: Timer, { failure }: IRunOutcome) {
+        if (failure !== undefined) this._report(TimerEvent.timerError, timer, { errorMessage: failure })
     }
 
     /**
@@ -266,14 +283,22 @@ export class TimersManager {
      * @param kind Timer kind.
      * @param name Timer name.
      * @param wasLive Report a stub even without a row.
+     * @param stored The row it had.
      */
-    private async _reportCancel(kind: TimerKind, name: string, wasLive: boolean) {
-        if (!this.timers.emitter.listenerCount(TimerEvent.timerCancel)) return
-
-        const stored = (await this.timers.ready) ? await Database.get(kind, name).catch(Logger.error) : null
+    private _reportCancel(kind: TimerKind, name: string, wasLive: boolean, stored: Timer | null | void) {
         if (stored) return this._report(TimerEvent.timerCancel, stored)
 
-        if (wasLive) emitSafely(this.timers.emitter, TimerEvent.timerCancel, { timer: Timer.stub(kind, name) })
+        if (wasLive && this._listened(TimerEvent.timerCancel)) {
+            emitSafely(this.timers.emitter, TimerEvent.timerCancel, { timer: Timer.stub(kind, name) })
+        }
+    }
+
+    /**
+     * Whether anything listens, so copies and reads made only for an event can be skipped.
+     * @param name Event to check.
+     */
+    private _listened(name: TimerEvent) {
+        return this.timers.emitter.listenerCount(name) > 0
     }
 
     /**
@@ -324,14 +349,29 @@ export class TimersManager {
      * @returns Whether something was armed, and whether a row went.
      */
     public async stop(kind: TimerKind, name: string): Promise<IStopResult> {
-        const cleared = this.clear(kind, name)
+        let cleared = this.clear(kind, name)
 
-        await this._reportCancel(kind, name, cleared)
+        if (!(await this.timers.ready)) {
+            this._reportCancel(kind, name, cleared, null)
+            return { cleared, forgotten: false }
+        }
 
-        if (!(await this.timers.ready)) return { cleared, forgotten: false }
+        // read and deleted in one turn, a timer scheduled under the name meanwhile writes after and keeps its row
+        const { stored, result } = await this._queue(kind, name, async () => {
+            // a change that was mid-turn has armed it again since
+            cleared = this.clear(kind, name) || cleared
 
-        const result = await this._queue(kind, name, () => Database.delete(kind, name)).catch(Logger.error)
-        return { cleared, forgotten: !!result && (result.affected ?? 0) > 0 }
+            return {
+                stored: this._listened(TimerEvent.timerCancel)
+                    ? await Database.get(kind, name).catch(Logger.error)
+                    : null,
+                // caught here, a failed delete still has the row to report
+                result: await Database.delete(kind, name).catch(Logger.error),
+            }
+        })
+
+        this._reportCancel(kind, name, cleared, stored)
+        return { cleared, forgotten: (result?.affected ?? 0) > 0 }
     }
 
     /**
@@ -357,6 +397,42 @@ export class TimersManager {
 
             timer.duration = duration
             timer.fireAt = (timer.pausedAt ?? Date.now()) + duration
+
+            await Database.set(timer).catch(Logger.error)
+
+            if (!timer.isPaused()) this._arm(timer, run)
+            return true
+        })
+    }
+
+    /**
+     * Moves the due time by `delta`, keeping the schedule. Counts from now once that time has passed.
+     * Refuses firing timeouts, code that no longer compiles, and bringing a cron closer.
+     * @param kind Timer kind.
+     * @param name Timer name.
+     * @param delta How far to move it, in whole ms. Negative brings it closer.
+     * @returns Whether a stored timer moved.
+     */
+    public async extend(kind: TimerKind, name: string, delta: number) {
+        return this._locked(kind, name, async (timer) => {
+            if (!timer || this.firing.has(timer.id)) return false
+
+            // run early, its next match would be the very occurrence that was moved
+            if (timer.isCron() && delta < 0) {
+                Logger.warn(`Cannot bring cron "${name}" closer: it would run the same occurrence twice.`)
+                return false
+            }
+
+            const run = this._runnable(timer, "extend")
+            if (!run) return false
+
+            this.clear(kind, name)
+
+            // a cron on hold wakes on its next occurrence, not on the one that went by meanwhile
+            if (timer.isCron() && timer.isPaused() && timer.fireAt <= Date.now()) timer.scheduleNext()
+
+            // a paused timer keeps its pausedAt, so its frozen timeLeft moves by the same delta
+            timer.fireAt = Math.max(timer.fireAt, timer.pausedAt ?? Date.now()) + Math.trunc(delta)
 
             await Database.set(timer).catch(Logger.error)
 
@@ -423,7 +499,7 @@ export class TimersManager {
     }
 
     /**
-     * Restarts a held timer from what was left. A cron jumps to its next occurrence instead.
+     * Restarts a held timer from what was left. A cron keeps its due time, or takes the next occurrence once past it.
      * @param kind Timer kind.
      * @param name Timer name.
      * @returns Whether it restarted.
@@ -437,8 +513,8 @@ export class TimersManager {
 
             const previous = this._snapshot(timer)
 
-            if (timer.isCron()) timer.scheduleNext()
-            else timer.fireAt = Date.now() + timer.timeLeft()
+            if (!timer.isCron()) timer.fireAt = Date.now() + timer.timeLeft()
+            else if (timer.fireAt <= Date.now()) timer.scheduleNext()
 
             timer.pausedAt = null
             await Database.set(timer).catch(Logger.error)
@@ -482,28 +558,68 @@ export class TimersManager {
     }
 
     /**
-     * Disarms everything and empties storage. Waits for writes in flight first, or they bring rows back.
+     * Disarms everything on every shard, then empties storage.
      * @returns How many armed timers got cancelled.
      */
     public async wipe() {
-        let cleared = 0
+        const cancelled = await this._cancelEverywhere()
 
-        for (const kind of Object.values(TimerKind)) {
-            for (const name of [...(this.mapOf(kind)?.keys() ?? [])]) {
-                if (!this.clear(kind, name)) continue
+        if (await this.timers.ready) await Database.wipe().catch(Logger.error)
+        return cancelled
+    }
 
-                cleared++
-                await this._reportCancel(kind, name, true)
+    /**
+     * `cancelAll` in every shard process. Only in this one, with a warning, when some shard can't be reached.
+     * @returns How many armed timers got cancelled.
+     */
+    private async _cancelEverywhere() {
+        if (!this.client.shard) return this.cancelAll()
+
+        try {
+            // sent to the other processes as source text, nothing from this file exists there
+            const counts = await this.client.shard.broadcastEval((client) => {
+                const timers = (client as ForgeClient).getExtension("ForgeTimers") as ForgeTimers | null
+                return timers?.timersManager?.cancelAll() ?? 0
+            })
+
+            return counts.reduce((total, count) => total + count, 0)
+        } catch (err) {
+            Logger.error(err)
+            Logger.warn("Could not reach every shard: timers armed on the others may keep running.")
+            return this.cancelAll()
+        }
+    }
+
+    /**
+     * Disarms everything in this process, the rows stay. Waits for writes in flight, or they outlive a wipe.
+     * @returns How many armed timers got cancelled.
+     */
+    public async cancelAll() {
+        const cleared = new Set<string>()
+
+        const disarm = async () => {
+            for (const kind of Object.values(TimerKind)) {
+                for (const name of [...(this.mapOf(kind)?.keys() ?? [])]) {
+                    const id = Timer.idOf(kind, name)
+                    if (!this.clear(kind, name) || cleared.has(id)) continue
+
+                    cleared.add(id)
+                    const stored = this._listened(TimerEvent.timerCancel) ? await this._stored(kind, name) : null
+                    this._reportCancel(kind, name, true, stored)
+                }
             }
+
+            this.generations.clear()
         }
 
-        this.generations.clear()
-
-        if (!(await this.timers.ready)) return cleared
+        await disarm()
+        if (!(await this.timers.ready)) return cleared.size
 
         await Promise.all(this.writes.values())
-        await Database.wipe().catch(Logger.error)
-        return cleared
+
+        // a change that was mid-turn has armed its timer again since
+        await disarm()
+        return cleared.size
     }
 
     /**
@@ -555,8 +671,11 @@ export class TimersManager {
      * @param timer Timer to resolve for.
      */
     private configFor(timer: Timer): ITimerOverrides {
-        const config = this.timers.configOf(timer.kind)
-        return timer.config ? { ...config, ...readOverrides(timer.config) } : config
+        const config = { ...this.timers.configOf(timer.kind), ...readOverrides(timer.config ?? {}) }
+
+        // ticks come whole, 2.7 replays 2
+        if (config.restoredTicksLimit !== undefined) config.restoredTicksLimit = Math.trunc(config.restoredTicksLimit)
+        return config
     }
 
     /**
@@ -636,15 +755,21 @@ export class TimersManager {
         this._schedule(timer.kind, timer.name, timer.timeLeft(), async () => {
             if (!owns()) return
 
-            const previous = this._snapshot(timer)
+            const listened = this._listened(TimerEvent.timerFire) || this._listened(TimerEvent.timerError)
+            const previous = listened ? this._snapshot(timer) : undefined
             await this._saveHeld(timer.advance(), owns)
 
             if (!owns()) return
 
+            // copied before the run, a slow run lets the next tick advance it again
+            const fired = listened ? this._snapshot(timer) : undefined
             this._armRepeating(timer, run, owns)
 
             const outcome = await run()
-            if (outcome.ran) this._report(TimerEvent.timerFire, timer, undefined, previous)
+            if (!fired) return
+
+            this._reportError(fired, outcome)
+            if (outcome.ran) this._report(TimerEvent.timerFire, fired, undefined, previous)
         })
     }
 
@@ -700,8 +825,12 @@ export class TimersManager {
                 timer,
             })
 
-            await Interpreter.run(ctx).catch(Logger.error)
-            return { ran: true }
+            ctx.runtime.data = ctx.watch(compiled)
+
+            const content = await Interpreter.run(ctx).catch(Logger.error)
+
+            // null is code that stopped
+            return { ran: true, failure: content === null ? ctx.failure : undefined }
         }
 
         return { ok: true, run }
@@ -798,31 +927,18 @@ export class TimersManager {
 
     /**
      * Should this process run it? Guildless ones go to shard 0, the rest by the shard formula.
-     * Unknown guilds stay unless pruneUnknownGuilds, it may be an outage.
-     * @param timer Timer being restored.
+     * @param timer Timer to check.
      */
-    private async _owns(timer: Timer) {
+    private _owns(timer: Timer) {
         if (!timer.guildID) {
             // pick one shard, or every shard runs it
             return !this.client.shard || this.client.shard.ids.includes(0)
         }
 
-        if (this.client.shard) {
-            const owner = ShardClientUtil.shardIdForGuildId(timer.guildID, this.client.shard.count)
-            if (!this.client.shard.ids.includes(owner)) return false
-        }
+        if (!this.client.shard) return true
 
-        if (this.timers.options.pruneUnknownGuilds && !this.client.guilds.cache.has(timer.guildID)) {
-            const dropReason = `guild ${timer.guildID} is not one this process is in`
-
-            Logger.warn(`Dropping ${timer.kind} "${timer.name}": ${dropReason}`)
-            this._report(TimerEvent.timerDrop, timer, { dropReason })
-            await this._forget(timer)
-
-            return false
-        }
-
-        return true
+        const owner = ShardClientUtil.shardIdForGuildId(timer.guildID, this.client.shard.count)
+        return this.client.shard.ids.includes(owner)
     }
 
     /**
@@ -844,13 +960,28 @@ export class TimersManager {
                 continue
             }
 
-            if (!(await this._owns(timer))) continue
+            if (!this._owns(timer)) continue
 
             const version = timer.version ?? 0
             if (version > Timer.SCHEMA_VERSION) {
                 Logger.warn(
                     `Leaving ${timer.kind} "${timer.name}" alone: it was stored under schema ${version}, and this build only understands ${Timer.SCHEMA_VERSION}`
                 )
+                continue
+            }
+
+            // an unknown guild stays unless pruneUnknownGuilds, it may be an outage
+            if (
+                timer.guildID &&
+                this.timers.options.pruneUnknownGuilds &&
+                !this.client.guilds.cache.has(timer.guildID)
+            ) {
+                const dropReason = `guild ${timer.guildID} is not one this process is in`
+
+                Logger.warn(`Dropping ${timer.kind} "${timer.name}": ${dropReason}`)
+                this._report(TimerEvent.timerDrop, timer, { dropReason })
+                await this._forget(timer)
+                dropped++
                 continue
             }
 
@@ -894,7 +1025,8 @@ export class TimersManager {
 
             const run = runner.run
             const overdueBy = timer.overdueBy()
-            const late = !!(overdueBy && config.maxOverdue && overdueBy > config.maxOverdue)
+            const maxOverdue = config.maxOverdue ?? 0
+            const late = maxOverdue > 0 && overdueBy > maxOverdue
 
             switch (timer.kind) {
                 case TimerKind.timeout:
@@ -984,8 +1116,7 @@ export class TimersManager {
                 `${timer.kind} "${timer.name}": skipping a run overdue by ${timing.overdueBy}ms ` +
                     `(max ${timing.config.maxOverdue}ms), resuming schedule`
             )
-            await this._save(timer.scheduleNext())
-            this._arm(timer, run)
+            await this._saveAndArm(timer.scheduleNext(), run)
             return true
         }
 
@@ -1052,6 +1183,7 @@ export class TimersManager {
             const outcome = await run()
             if (!outcome.ran) return
 
+            this._reportError(timer, outcome)
             this._report(TimerEvent.timerFire, timer)
 
             if (!owns()) return

@@ -11,6 +11,6 @@ exports.default = new forgescript_1.NativeFunction({
     async execute(ctx) {
         const manager = __1.ForgeTimers.of(ctx.client).timersManager;
         return this.success(await manager.wipe());
-    }
+    },
 });
 //# sourceMappingURL=wipeTimers.js.map

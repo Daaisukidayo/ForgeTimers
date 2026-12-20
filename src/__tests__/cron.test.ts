@@ -80,6 +80,60 @@ describe("$setCron", () => {
     })
 })
 
+describe("$cronNext", () => {
+    it("lists the next occurrences in order", async () => {
+        const listed = ((await run(harness, "$cronNext[0 9 * * *;3;UTC]")) as string).split(", ").map(Number)
+
+        assert.equal(listed.length, 3)
+        assert.equal(listed[0], nextRun("0 9 * * *", Date.now(), "UTC"))
+        assert.equal(listed[1] - listed[0], 86_400_000, "a daily expression comes round a day apart")
+        assert.equal(listed[2] - listed[1], 86_400_000)
+    })
+
+    it("gives one by default, joined by the separator asked for", async () => {
+        const one = (await run(harness, "$cronNext[0 9 * * *]")) as string
+        assert.ok(/^\d+$/.test(one), `expected one timestamp, got ${one}`)
+
+        const two = (await run(harness, "$cronNext[0 9 * * *;2;;|]")) as string
+        assert.equal(two.split("|").length, 2)
+    })
+
+    it("refuses an expression it cannot read", async () => {
+        assert.ok(!/^\d/.test(String(await run(harness, "$cronNext[banana]"))), "it listed times for nonsense")
+    })
+
+    it("answers with an error $try can catch when a later occurrence is out of reach", async () => {
+        // a fifth monday in february comes round once in 28 years
+        const rare = "0 0 * 2 1#5"
+        assert.match(String(await run(harness, `$cronNext[${rare};1;UTC]`)), /^\d+$/)
+
+        await run(harness, `$try[$cronNext[${rare};2;UTC];$testMark[$env[why]];why]$testMark[went on]`)
+        assert.match(marks[0] ?? "", /loop limit/)
+        assert.equal(marks[1], "went on")
+    })
+
+    it("refuses a count it could never finish listing", async () => {
+        assert.ok(!/^\d/.test(String(await run(harness, "$cronNext[0 9 * * *;Infinity]"))), "it listed endless times")
+    })
+
+    it("refuses a count long enough to hold up the bot, and takes the longest one allowed", async () => {
+        assert.ok(!/^\d/.test(String(await run(harness, "$cronNext[0 9 * * *;51]"))), "it listed 51 times")
+
+        const most = (await run(harness, "$cronNext[0 9 * * *;50]")) as string
+        assert.equal(most.split(", ").length, 50)
+    })
+
+    it("refuses a count below one rather than answering nothing", async () => {
+        for (const count of ["0", "-3"]) {
+            assert.equal(await run(harness, `$cronNext[0 9 * * *;${count}]`), null, `${count} went through`)
+        }
+    })
+
+    it("gives one when the count is skipped over for the zone", async () => {
+        assert.match(String(await run(harness, "$cronNext[0 9 * * *;;UTC]")), /^\d+$/)
+    })
+})
+
 describe("reading a cron back", () => {
     it("hands back the expression and the zone it was given", async () => {
         await run(harness, "$setCron[x;0 9 * * 1-5;daily;Europe/Moscow]")

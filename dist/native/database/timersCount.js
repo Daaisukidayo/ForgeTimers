@@ -9,7 +9,13 @@ exports.default = new forgescript_1.NativeFunction({
     unwrap: true,
     brackets: false,
     args: [
-        forgescript_1.Arg.optionalEnum(__1.TimerKind, "kind", "Only count timers of this kind"),
+        {
+            name: "kind",
+            description: "Only count timers of this kind",
+            rest: false,
+            type: forgescript_1.ArgType.Enum,
+            enum: __1.TimerKind,
+        },
     ],
     output: forgescript_1.ArgType.Number,
     async execute(ctx, [kind]) {

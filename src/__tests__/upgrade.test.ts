@@ -32,7 +32,7 @@ describe("opening a database an older build left behind", () => {
         )
 
         // strip what this build added, the file then looks like one an older build wrote
-        for (const column of ["config", "pausedAt"]) {
+        for (const column of ["config", "pausedAt", "data"]) {
             await sourceOf(store).query(`ALTER TABLE timer DROP COLUMN ${column}`)
         }
         assert.equal((await columnsOf(store)).includes("config"), false, "nothing was dropped, so this proves nothing")
@@ -43,6 +43,7 @@ describe("opening a database an older build left behind", () => {
         const names = await columnsOf(reopened)
         assert.ok(names.includes("config"), "config was never added back")
         assert.ok(names.includes("pausedAt"), "pausedAt was never added back")
+        assert.ok(names.includes("data"), "data was never added back")
 
         const back = await Database.get(TimerKind.interval, "beat")
         assert.ok(back, "the stored timer did not survive the upgrade")

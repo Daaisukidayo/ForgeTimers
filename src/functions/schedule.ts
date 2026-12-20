@@ -34,11 +34,7 @@ export function setLongTimeout(delay: number, fn: () => void, onArm?: (handle: N
  * @param onArm Gets every chunk's handle. Cancel the latest one, not the first.
  * @returns First chunk's handle.
  */
-export function setLongInterval(
-    duration: number,
-    fn: () => void | Promise<void>,
-    onArm?: (handle: NodeJS.Timeout) => void
-) {
+export function setLongInterval(duration: number, fn: () => unknown, onArm?: (handle: NodeJS.Timeout) => void) {
     const arm = (): NodeJS.Timeout =>
         setLongTimeout(
             duration,
