@@ -1,9 +1,8 @@
-import { ArgType, IExtendedCompiledFunctionField, NativeFunction } from "@tryforge/forgescript"
-import { ForgeTimers, Timer, TimerKind } from "../.."
-import { snapshotRunner, snapshotVars } from "../../structures"
+import { ArgType, type IExtendedCompiledFunctionField, NativeFunction } from "@tryforge/forgescript"
+import { TimerKind } from "../../structures/Timer"
 import { cronError } from "../../functions/cron"
 import { overridesOf } from "../../functions/overrides"
-import { nameFits, originOf, schedulingError } from "../../functions/scheduling"
+import { nameFits, scheduleTimer, schedulingError } from "../../functions/scheduleTimer"
 
 export default new NativeFunction({
     name: "$setCron",
@@ -22,7 +21,7 @@ export default new NativeFunction({
         },
         {
             name: "expression",
-            description: "The cron expression to run it on, such as 0 9 * * 1-5",
+            description: "The cron expression to run it on, e.g. 0 9 * * 1-5",
             rest: false,
             required: true,
             type: ArgType.String,
@@ -37,7 +36,8 @@ export default new NativeFunction({
         },
         {
             name: "timezone",
-            description: "The zone to read the expression in, such as Europe/London",
+            description:
+                "The timezone to read the expression in, e.g. Europe/London, leave empty to use the one from $setTimezone or UTC",
             rest: false,
             type: ArgType.String,
         },
@@ -49,21 +49,22 @@ export default new NativeFunction({
         },
         {
             name: "maxOverdue",
-            description: "How stale a missed occurrence may be on startup before it is skipped",
+            description:
+                "The maximum delay in milliseconds before startup skips all missed occurrences, leave empty to use cronConfig",
             rest: false,
             type: ArgType.Time,
-            check: (ms) => ms >= 0,
+            check: (ms: number) => ms >= 0,
         },
         {
             name: "restoredTicksLimit",
-            description: "How many occurrences missed while down to replay on startup, overriding cronConfig",
+            description: "The maximum number of missed occurrences to replay on startup, leave empty to use cronConfig",
             rest: false,
             type: ArgType.Number,
-            check: (limit) => limit >= 0,
+            check: (limit: number) => limit >= 0,
         },
         {
             name: "data",
-            description: "Anything to keep with this cron, read back with $timerData[data]",
+            description: "The data to store with this cron, available through $timerData[data]",
             rest: false,
             type: ArgType.String,
         },
@@ -83,24 +84,14 @@ export default new NativeFunction({
         const invalidCron = cronError(expression, zone)
         if (invalidCron) return this.customError(`"${expression}" is not a cron expression: ${invalidCron}`)
 
-        const { runtime, run, carries } = snapshotRunner(ctx, (tick) =>
-            this["resolveCode"](tick, tick.watch(code)).catch(ctx.noop)
-        )
-
-        const timer = new Timer({
-            ...originOf(ctx),
+        await scheduleTimer(ctx, this, code, {
             name,
             kind: TimerKind.cron,
-            code: code.rawValue!,
             cron: expression,
             timezone: zone,
             config: overridesOf({ persist, maxOverdue, restoredTicksLimit }),
             data: data || null,
-            vars: snapshotVars(runtime, this.fn.name),
         })
-
-        carries(timer)
-        await ForgeTimers.of(ctx.client).timersManager.start(timer, run)
 
         return this.success()
     },

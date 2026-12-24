@@ -1,18 +1,18 @@
 import { ArgType, NativeFunction } from "@tryforge/forgescript"
-import { Database, ForgeTimers } from "../.."
+import { Database, ForgeTimers } from "../../structures"
 import { matches, readFilters, readProperties } from "../../properties/timer"
 
 export default new NativeFunction({
     name: "$findTimer",
     version: "2.0.0",
-    description: "Returns every stored timer whose properties all match, as JSON",
+    description: "Returns matching stored timers as a JSON array",
     aliases: ["$findTimers"],
     unwrap: true,
     brackets: true,
     args: [
         {
             name: "filters",
-            description: "property;value pairs, all of which have to match",
+            description: "The property and value pairs a timer must match",
             rest: true,
             required: true,
             type: ArgType.String,

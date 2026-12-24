@@ -1,10 +1,10 @@
 import { ArgType, NativeFunction } from "@tryforge/forgescript"
-import { ForgeTimers, TimerKind } from "../.."
+import { TimerKind } from "../../structures"
 
 export default new NativeFunction({
     name: "$resumeTimer",
     version: "2.0.0",
-    description: "Starts a paused timer again, from wherever its wait was left, returns bool",
+    description: "Resumes a paused timer, returns bool",
     unwrap: true,
     brackets: true,
     args: [
@@ -26,7 +26,7 @@ export default new NativeFunction({
     ],
     output: ArgType.Boolean,
     async execute(ctx, [kind, name]) {
-        const manager = ForgeTimers.of(ctx.client).timersManager
+        const manager = ctx.client.timers
         return this.success(await manager.resume(kind, name))
     },
 })

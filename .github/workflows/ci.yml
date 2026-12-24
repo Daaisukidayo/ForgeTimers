@@ -30,9 +30,13 @@ jobs:
 
       - run: npm ci
 
-      - run: npm run build
-
       - run: npm test
+      - run: npm run build
+      - name: Check distribution after tests
+        shell: bash
+        run: |
+          git diff --exit-code -- dist
+          test -z "$(git ls-files --others --exclude-standard -- dist)"
 
   forgescript:
     name: forgescript ${{ matrix.forgescript }}
@@ -53,8 +57,8 @@ jobs:
 
       - run: npm ci
 
-      # built against the ForgeScript in package-lock.json, run against the one in the matrix
-      - run: npx tsc
+      # Built against the ForgeScript in package-lock.json, run against the one in the matrix
+      - run: npm run compile
 
       - run: npm i @tryforge/forgescript@${{ matrix.forgescript }} --no-save --no-audit --no-fund
 
@@ -77,6 +81,31 @@ jobs:
       - run: npx eslint ./src
 
       - run: npx prettier --check "./src/**/*"
+
+  generated:
+    name: generated files and package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run docgen
+      - name: Check generated files
+        run: |
+          git diff --exit-code -- src dist docs metadata
+          test -z "$(git ls-files --others --exclude-standard -- dist docs metadata)"
+      - name: Check package contents
+        run: |
+          npm pack --dry-run --json | node -e '
+            const files = JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0].files.map(file => file.path)
+            for (const entry of ["dist/index.js", "dist/index.d.ts", "dist/structures/@internal/TimerScheduler.js", "dist/structures/@internal/TimerRestorer.js"]) {
+              if (!files.includes(entry)) throw new Error("Missing " + entry)
+            }
+            if (files.some(file => /^dist\/(?:__tests__\/|@build\/|docgen\.)/.test(file))) throw new Error("Unexpected development files")
+          '
 
   databases:
     name: postgres · mysql · mongodb

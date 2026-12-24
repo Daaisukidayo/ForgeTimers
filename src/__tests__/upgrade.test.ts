@@ -5,7 +5,7 @@ import { Database, Timer, TimerKind, useTempHome } from "./support/harness"
 
 useTempHome("forgetimers-upgrade")
 
-/** The store keeps its connection to itself, and only a test has business running DDL on it. */
+/** Accesses the private connection to recreate an older schema for the upgrade test. */
 const sourceOf = (store: unknown) => (store as { source: DataSource }).source
 
 const columnsOf = async (store: unknown): Promise<string[]> => {
@@ -13,9 +13,18 @@ const columnsOf = async (store: unknown): Promise<string[]> => {
     return columns.map((column) => column.name)
 }
 
+/** Gives a timer the name that Node.js 22 stored: SQLite kept the bytes of half an emoji, which no text can match. */
+const cutName = (store: unknown, name: string) => {
+    const bytes = (text: string) => Buffer.from(`${text}\xed\xa0\xbc`, "latin1")
+    return sourceOf(store).query("UPDATE timer SET id = CAST(? AS TEXT), name = CAST(? AS TEXT) WHERE name = ?", [
+        bytes("timeout:Party "),
+        bytes("Party "),
+        name,
+    ])
+}
+
 /**
- * Every other suite opens a database it just created. Nothing else covers the upgrade path
- * every existing bot takes, a file written by a build with fewer columns.
+ * Tests upgrades from an existing database with fewer columns.
  */
 describe("opening a database an older build left behind", () => {
     it("adds the columns it is missing, and keeps the rows", async () => {
@@ -31,7 +40,7 @@ describe("opening a database an older build left behind", () => {
             })
         )
 
-        // strip what this build added, the file then looks like one an older build wrote
+        // Remove columns introduced after the legacy schema
         for (const column of ["config", "pausedAt", "data"]) {
             await sourceOf(store).query(`ALTER TABLE timer DROP COLUMN ${column}`)
         }
@@ -71,5 +80,41 @@ describe("opening a database an older build left behind", () => {
         assert.equal(back.config, null, "it never named any options, so it has none")
         assert.equal(back.pausedAt, null, "and it was never paused")
         assert.equal(back.isPaused(), false, "so it must not read as on hold")
+    })
+
+    it("finds a timer that Node.js 22 stored with half an emoji in its name", async () => {
+        const store = await Database.use("forgedb")
+        await Database.wipe()
+        await Database.set(new Timer({ name: "party", kind: TimerKind.timeout, duration: 60_000 }))
+        await Database.set(new Timer({ name: "plain", kind: TimerKind.timeout, duration: 60_000 }))
+        await cutName(store, "party")
+
+        await Database.destroy()
+        await Database.use("forgedb")
+
+        const timer = await Database.get(TimerKind.timeout, "Party \ud83c")
+        assert.ok(timer, "the timer is not found by its original name")
+        assert.equal((await Database.delete(TimerKind.timeout, timer.name)).affected, 1)
+        assert.deepEqual(
+            (await Database.getAll()).map(({ id }) => id),
+            ["timeout:plain"]
+        )
+    })
+
+    it("keeps the pause that an older version saved for such a timer after a restart", async () => {
+        const store = await Database.use("forgedb")
+        await Database.wipe()
+        const timer = new Timer({ name: "party", kind: TimerKind.timeout, duration: 60_000 })
+        await Database.set(timer)
+        await cutName(store, "party")
+        // The older version got three characters for half an emoji, so it saved a second record
+        const name = "Party \ufffd\ufffd\ufffd"
+        await Database.set(Timer.from({ ...timer, id: `timeout:${name}`, name, pausedAt: 1 }))
+
+        await Database.destroy()
+        await Database.use("forgedb")
+
+        assert.equal(await Database.count(), 1)
+        assert.ok((await Database.get(TimerKind.timeout, "Party \ud83c"))?.isPaused())
     })
 })

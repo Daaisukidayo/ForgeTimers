@@ -6,13 +6,13 @@ const structures_1 = require("../../structures");
 exports.default = new forgescript_1.NativeFunction({
     name: "$timerData",
     version: "2.0.0",
-    description: "Returns what an event's timer was scheduled with",
+    description: "Returns the current timer or a property of it",
     unwrap: true,
     brackets: false,
     args: [
         {
             name: "property",
-            description: "The property to return, or every one of them as JSON",
+            description: "The property to return, leave empty to return all properties as JSON",
             rest: false,
             type: forgescript_1.ArgType.Enum,
             enum: timer_1.TimerProperty,

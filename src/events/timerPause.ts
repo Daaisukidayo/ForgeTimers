@@ -1,10 +1,11 @@
-import { TimerEventHandler, runCommands } from "../managers"
+import { TimerEventHandler } from "../handlers"
+import { runCommands } from "../functions/runCommands"
 
 export default new TimerEventHandler({
     name: "timerPause",
     version: "2.0.0",
-    description: "Triggered when a timer is put on hold",
-    listener(environment) {
-        runCommands(this, "timerPause", environment)
+    description: "This event is fired when a timer is paused",
+    listener(payload) {
+        runCommands(this, "timerPause", payload)
     },
 })

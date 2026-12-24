@@ -1,12 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-const managers_1 = require("../managers");
-exports.default = new managers_1.TimerEventHandler({
+const handlers_1 = require("../handlers");
+const runCommands_1 = require("../functions/runCommands");
+exports.default = new handlers_1.TimerEventHandler({
     name: "timerError",
-    version: "2.0.0",
-    description: "Triggered when a timer's code stops on an error, with the error in $eventData[errorMessage]",
-    listener(environment) {
-        (0, managers_1.runCommands)(this, "timerError", environment);
+    version: "2.1.0",
+    description: "This event is fired when an error stops a timer's code, with the error in $eventData[errorMessage]",
+    listener(payload) {
+        (0, runCommands_1.runCommands)(this, "timerError", payload);
     },
 });
 //# sourceMappingURL=timerError.js.map

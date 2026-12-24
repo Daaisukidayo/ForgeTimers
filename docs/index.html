@@ -8,78 +8,168 @@
 <div class="col-content">
 <div class="tsd-page-title">
 <h1>forge.timers</h1></div>
-<div class="tsd-panel tsd-typography"><div align="center">
-<h1 id="forgetimers" class="tsd-anchor-link">ForgeTimers<a href="#forgetimers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h1>
-<p>ForgeTimers is an extension that makes <code>$setTimeout</code>, <code>$setInterval</code> and <code>$setCron</code> survive a restart. Timers are stored in ForgeDB or QuorielDB when scheduled and re-armed on the next start, and can be read with functions or reacted to through events.</p>
+<div class="tsd-panel tsd-typography"><h1 id="forgetimers" class="tsd-anchor-link">ForgeTimers<a href="#forgetimers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h1>
+<p>A <a href="https://www.npmjs.com/package/@tryforge/forgescript">ForgeScript</a> extension that saves named timeouts, intervals and cron jobs in ForgeDB or QuorielDB and restores them when your bot restarts.</p>
 <p><a href="https://github.com/Daaisukidayo/ForgeTimers/"><img src="https://img.shields.io/github/package-json/v/Daaisukidayo/ForgeTimers/main?label=forge.timers&color=5c16d4" alt="forge.timers"></a>
 <a href="https://github.com/tryforge/ForgeScript/"><img src="https://img.shields.io/github/package-json/v/tryforge/ForgeScript/main?label=@tryforge/forgescript&color=5c16d4" alt="@tryforge/forgescript"></a>
 <a href="https://discord.gg/yFW5Ju6JP8"><img src="https://img.shields.io/discord/997899472610795580?logo=discord" alt="Discord"></a></p>
-</div>
+<hr>
+<h2 id="features" class="tsd-anchor-link">Features<a href="#features" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<ul>
+<li>Schedule one-time reminders, recurring tasks and cron jobs in specific time zones.</li>
+<li>Set limits on how late a timer can run and how many missed executions to replay.</li>
+<li>Find, pause, resume and reschedule timers across shards.</li>
+<li>Monitor execution, restoration and storage errors through events.</li>
+</ul>
 <hr>
 <h2 id="contents" class="tsd-anchor-link">Contents<a href="#contents" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <ol>
 <li><a href="#installation">Installation</a></li>
-<li><a href="#configuration">Configuration</a></li>
-<li><a href="#storage">Storage</a></li>
-<li><a href="#cron">Cron</a></li>
-<li><a href="#reading-timers">Reading timers</a></li>
-<li><a href="#events">Events</a></li>
-<li><a href="#sharding">Sharding</a></li>
-<li><a href="#thanks">Thanks</a></li>
-</ol>
-<h3 align="center">Installation</h3><hr>
+<li><a href="#setup">Setup</a></li>
+<li><a href="#usage">Usage</a>
 <ol>
-<li>
-<p>Install the package.</p>
-<p><strong>From npm</strong>, the stable release:</p>
-<pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-2">forge.timers</span>
-</code><button type="button">Copy</button></pre>
-
-<p><strong>From GitHub</strong>, where <code>main</code> carries the same release:</p>
-<pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-2">github:Daaisukidayo/ForgeTimers#main</span>
-</code><button type="button">Copy</button></pre>
-
-<p><code>dev</code> is where the next version is put together. Take it to try what is coming, and expect it to break. It is also on npm under the <code>dev</code> tag:</p>
-<pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-2">github:Daaisukidayo/ForgeTimers#dev</span>
-</code><button type="button">Copy</button></pre>
-
-<pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-2">forge.timers@dev</span>
-</code><button type="button">Copy</button></pre>
-
-<p>It needs <strong>ForgeScript 2.7.0</strong> and <strong>Node.js 22</strong> or newer.</p>
-</li>
-<li>
-<p>Install a database for the timers to live in.</p>
-<p>One of these has to be installed and listed in <code>extensions</code> next to it:</p>
-<pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-2">@tryforge/forge.db</span><span class="hl-1">   </span><span class="hl-3"># sqlite, mongodb, mysql or postgres</span>
-</code><button type="button">Copy</button></pre>
-
-<pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-2">@quoriel/db</span><span class="hl-1">          </span><span class="hl-3"># lmdb</span>
-</code><button type="button">Copy</button></pre>
-
-<p>Either will do, and <a href="#storage">Storage</a> says how to pick between them. Both need <strong>ForgeScript 2.7.0</strong> or newer.</p>
-</li>
-<li>
-<p>Here's an example of how your main file should look:</p>
-<pre><code class="js"><span class="hl-4">const</span><span class="hl-1"> { </span><span class="hl-5">ForgeClient</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;@tryforge/forgescript&quot;</span><span class="hl-1">)</span><br/><span class="hl-4">const</span><span class="hl-1"> { </span><span class="hl-5">ForgeTimers</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;forge.timers&quot;</span><span class="hl-1">)</span><br/><span class="hl-4">const</span><span class="hl-1"> { </span><span class="hl-5">ForgeDB</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;@tryforge/forge.db&quot;</span><span class="hl-1">)</span><br/><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-5">timers</span><span class="hl-1"> = </span><span class="hl-4">new</span><span class="hl-1"> </span><span class="hl-0">ForgeTimers</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-6">timeoutConfig:</span><span class="hl-1"> {</span><br/><span class="hl-1">        </span><span class="hl-6">maxOverdue:</span><span class="hl-1"> </span><span class="hl-7">86_400_000</span><span class="hl-1"> </span><span class="hl-3">// Discard timeouts over a day late</span><br/><span class="hl-1">    },</span><br/><span class="hl-1">    </span><span class="hl-6">intervalConfig:</span><span class="hl-1"> {</span><br/><span class="hl-1">        </span><span class="hl-6">restoredTicksLimit:</span><span class="hl-1"> </span><span class="hl-7">5</span><br/><span class="hl-1">    }</span><br/><span class="hl-1">})</span><br/><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-5">db</span><span class="hl-1"> = </span><span class="hl-4">new</span><span class="hl-1"> </span><span class="hl-0">ForgeDB</span><span class="hl-1">({</span><br/><span class="hl-1">     ...</span><span class="hl-6">options</span><span class="hl-1">, </span><span class="hl-3">// Change that to the options you currently have</span><br/><span class="hl-1">})</span><br/><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-5">client</span><span class="hl-1"> = </span><span class="hl-4">new</span><span class="hl-1"> </span><span class="hl-0">ForgeClient</span><span class="hl-1">({</span><br/><span class="hl-1">    ...</span><span class="hl-6">options</span><span class="hl-1">, </span><span class="hl-3">// Change that to the options you currently have</span><br/><span class="hl-1">    </span><span class="hl-6">extensions:</span><span class="hl-1"> [</span><br/><span class="hl-1">        </span><span class="hl-6">timers</span><span class="hl-1">,</span><br/><span class="hl-1">        </span><span class="hl-6">db</span><span class="hl-1">,</span><br/><span class="hl-1">        </span><span class="hl-3">// Add other extensions you installed here</span><br/><span class="hl-1">    ]</span><br/><span class="hl-1">})</span><br/><br/><span class="hl-6">client</span><span class="hl-1">.</span><span class="hl-0">login</span><span class="hl-1">(</span><span class="hl-2">&quot;YourToken&quot;</span><span class="hl-1">)</span>
-</code><button type="button">Copy</button></pre>
-
-</li>
+<li><a href="#timeouts-and-intervals">Timeouts and Intervals</a></li>
+<li><a href="#cron-jobs">Cron Jobs</a></li>
 </ol>
-<p>The extension overrides <code>$setTimeout</code>, <code>$setInterval</code>, <code>$clearTimeout</code> and <code>$clearInterval</code>. Existing calls keep working unchanged. <code>$setTimeout</code> and <code>$setInterval</code> take extra optional arguments, covered under <a href="#configuration">Configuration</a>.</p>
-<blockquote>
-<p>⚠️ <strong>Warning</strong><br>
-Only <strong>named</strong> timers are persisted. <code>$setTimeout[...;1h]</code> stays in memory as before, while <code>$setTimeout[...;1h;reminder]</code> survives a restart. Re-using a name cancels the timer currently registered under it.</p>
-</blockquote>
-<h3 align="center">Configuration</h3><hr>
-<p>At the top level, <code>ForgeTimers</code> accepts:</p>
+</li>
+<li><a href="#configuration">Configuration</a>
+<ol>
+<li><a href="#restoration">Restoration</a></li>
+<li><a href="#per-timer-options">Per-Timer Options</a></li>
+</ol>
+</li>
+<li><a href="#storage">Storage</a>
+<ol>
+<li><a href="#migration">Migration</a></li>
+</ol>
+</li>
+<li><a href="#functions">Functions</a>
+<ol>
+<li><a href="#reading-timers">Reading Timers</a></li>
+<li><a href="#managing-timers">Managing Timers</a></li>
+<li><a href="#properties">Properties</a></li>
+</ol>
+</li>
+<li><a href="#events">Events</a>
+<ol>
+<li><a href="#event-data">Event Data</a></li>
+</ol>
+</li>
+<li><a href="#sharding">Sharding</a></li>
+<li><a href="#credits">Credits</a></li>
+<li><a href="#license">License</a></li>
+</ol>
+<hr>
+<h2 id="installation" class="tsd-anchor-link">Installation<a href="#installation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>ForgeTimers requires <strong>Node.js 22</strong> or later and <strong>ForgeScript 2.7.0</strong> or later.</p>
+<p>Install ForgeTimers and one database extension. For ForgeDB with SQLite, run</p>
+<pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-2">forge.timers</span><span class="hl-1"> </span><span class="hl-2">@tryforge/forge.db</span><span class="hl-1"> </span><span class="hl-2">better-sqlite3</span>
+</code><button type="button">Copy</button></pre>
+
+<p>For QuorielDB with LMDB, run</p>
+<pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-2">forge.timers</span><span class="hl-1"> </span><span class="hl-2">@quoriel/db</span>
+</code><button type="button">Copy</button></pre>
+
+<p>If you already use a supported database extension, install only <code>forge.timers</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Release</th>
+<th>npm</th>
+<th>GitHub</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stable</td>
+<td><code>npm i forge.timers</code></td>
+<td><code>npm i github:Daaisukidayo/ForgeTimers#main</code></td>
+</tr>
+<tr>
+<td>Development</td>
+<td><code>npm i forge.timers@dev</code></td>
+<td><code>npm i github:Daaisukidayo/ForgeTimers#dev</code></td>
+</tr>
+</tbody>
+</table>
+<p>Development builds may include breaking changes.</p>
+<h2 id="setup" class="tsd-anchor-link">Setup<a href="#setup" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Register the database extension and ForgeTimers in your client's <code>extensions</code> array. This example uses ForgeDB with SQLite.</p>
+<pre><code class="js"><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-4">ForgeClient</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;@tryforge/forgescript&quot;</span><span class="hl-1">)</span><br/><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-4">ForgeDB</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;@tryforge/forge.db&quot;</span><span class="hl-1">)</span><br/><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-4">ForgeTimers</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;forge.timers&quot;</span><span class="hl-1">)</span><br/><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-4">db</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">ForgeDB</span><span class="hl-1">({ </span><span class="hl-5">type:</span><span class="hl-1"> </span><span class="hl-2">&quot;better-sqlite3&quot;</span><span class="hl-1"> })</span><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-4">timers</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">ForgeTimers</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-5">timeoutConfig:</span><span class="hl-1"> { </span><span class="hl-5">maxOverdue:</span><span class="hl-1"> </span><span class="hl-6">86_400_000</span><span class="hl-1"> },</span><br/><span class="hl-1">    </span><span class="hl-5">intervalConfig:</span><span class="hl-1"> { </span><span class="hl-5">restoredTicksLimit:</span><span class="hl-1"> </span><span class="hl-6">5</span><span class="hl-1"> }</span><br/><span class="hl-1">})</span><br/><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-4">client</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">ForgeClient</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-5">intents:</span><span class="hl-1"> [</span><span class="hl-2">&quot;Guilds&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;GuildMessages&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;MessageContent&quot;</span><span class="hl-1">],</span><br/><span class="hl-1">    </span><span class="hl-5">events:</span><span class="hl-1"> [</span><span class="hl-2">&quot;messageCreate&quot;</span><span class="hl-1">],</span><br/><span class="hl-1">    </span><span class="hl-5">prefixes:</span><span class="hl-1"> [</span><span class="hl-2">&quot;!&quot;</span><span class="hl-1">],</span><br/><span class="hl-1">    </span><span class="hl-5">extensions:</span><span class="hl-1"> [</span><span class="hl-5">db</span><span class="hl-1">, </span><span class="hl-5">timers</span><span class="hl-1">]</span><br/><span class="hl-1">})</span><br/><br/><span class="hl-5">db</span><span class="hl-1">.</span><span class="hl-0">variables</span><span class="hl-1">({})</span><br/><br/><span class="hl-5">client</span><span class="hl-1">.</span><span class="hl-5">commands</span><span class="hl-1">.</span><span class="hl-0">add</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-5">name:</span><span class="hl-1"> </span><span class="hl-2">&quot;remind&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-5">type:</span><span class="hl-1"> </span><span class="hl-2">&quot;messageCreate&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-5">code:</span><span class="hl-1"> </span><span class="hl-2">`$setTimeout[$sendMessage[$channelID;Time for a break!];1h;break-$authorID]`</span><br/><span class="hl-1">})</span><br/><br/><span class="hl-5">client</span><span class="hl-1">.</span><span class="hl-0">login</span><span class="hl-1">(</span><span class="hl-2">&quot;YourToken&quot;</span><span class="hl-1">)</span>
+</code><button type="button">Copy</button></pre>
+
+<p>Enable the Message Content intent for this prefix command. Send <code>!remind</code> to schedule a reminder in the current channel. Running the command again with the same user ID replaces that user's reminder.</p>
+<p>To use QuorielDB, replace the ForgeDB import and the <code>db</code> and <code>timers</code> declarations with the following code. Remove <code>db.variables({})</code>.</p>
+<pre><code class="js"><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-4">QuorielDB</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&quot;@quoriel/db&quot;</span><span class="hl-1">)</span><br/><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-4">db</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">QuorielDB</span><span class="hl-1">()</span><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-4">timers</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">ForgeTimers</span><span class="hl-1">({ </span><span class="hl-5">storage:</span><span class="hl-1"> </span><span class="hl-2">&quot;quorieldb&quot;</span><span class="hl-1"> })</span>
+</code><button type="button">Copy</button></pre>
+
+<h2 id="usage" class="tsd-anchor-link">Usage<a href="#usage" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<h3 id="timeouts-and-intervals" class="tsd-anchor-link">Timeouts and Intervals<a href="#timeouts-and-intervals" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>ForgeTimers extends ForgeScript's <code>$setTimeout</code>, <code>$setInterval</code>, <code>$clearTimeout</code> and <code>$clearInterval</code>. Existing calls still work.</p>
+<pre><code class="js"><span class="hl-5">$setTimeout</span><span class="hl-1">[</span><span class="hl-5">$sendMessage</span><span class="hl-1">[</span><span class="hl-5">$channelID</span><span class="hl-1">;</span><span class="hl-5">Take</span><span class="hl-1"> </span><span class="hl-5">a</span><span class="hl-1"> </span><span class="hl-5">break</span><span class="hl-1">];1</span><span class="hl-5">h</span><span class="hl-1">;</span><span class="hl-5">reminder</span><span class="hl-1">]</span><br/><span class="hl-5">$setInterval</span><span class="hl-1">[</span><span class="hl-5">$sendMessage</span><span class="hl-1">[</span><span class="hl-5">$channelID</span><span class="hl-1">;</span><span class="hl-5">Daily</span><span class="hl-1"> </span><span class="hl-5">check</span><span class="hl-1">-</span><span class="hl-3">in</span><span class="hl-1">];24</span><span class="hl-5">h</span><span class="hl-1">;</span><span class="hl-5">daily</span><span class="hl-1">]</span>
+</code><button type="button">Copy</button></pre>
+
+<p>Only <strong>named timers</strong> survive a restart. An unnamed timeout or interval runs in memory. Names are unique within each kind, so a timeout and an interval can share a name. MySQL's default collation ignores letter case and accents in names, so starting <code>Daily</code> fails while <code>daily</code> is stored.</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Aliases</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$clearTimeout[name]</code></td>
+<td><code>$stopTimeout</code>, <code>$deleteTimeout</code></td>
+<td>Cancels a timeout and returns whether a schedule or record was removed.</td>
+</tr>
+<tr>
+<td><code>$clearInterval[name]</code></td>
+<td><code>$stopInterval</code>, <code>$deleteInterval</code></td>
+<td>Cancels an interval and returns whether a schedule or record was removed.</td>
+</tr>
+</tbody>
+</table>
+<p>Each interval tick starts with a fresh copy of the captured variables. A counter initialized to zero before scheduling and incremented with <code>$let</code> inside the interval reads <code>1</code> on every tick. Store the counter in a database to carry it across ticks.</p>
+<p>Delays can span months. Fractional milliseconds are truncated toward zero, so <code>20.5</code> becomes <code>20</code>. Durations and deadlines must fit within JavaScript's safe integer range in milliseconds.</p>
+<h3 id="cron-jobs" class="tsd-anchor-link">Cron Jobs<a href="#cron-jobs" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Use a cron job for a fixed local time. A 24-hour interval can shift by an hour at a daylight saving transition. This cron job runs at 09:00 every weekday in Kyiv.</p>
+<pre><code class="js"><span class="hl-5">$setCron</span><span class="hl-1">[</span><span class="hl-5">$sendMessage</span><span class="hl-1">[</span><span class="hl-5">$channelID</span><span class="hl-1">;</span><span class="hl-5">Standup</span><span class="hl-1">];</span><span class="hl-6">0</span><span class="hl-1"> </span><span class="hl-6">9</span><span class="hl-1"> * * </span><span class="hl-6">1</span><span class="hl-1">-</span><span class="hl-6">5</span><span class="hl-1">;</span><span class="hl-5">standup</span><span class="hl-1">;</span><span class="hl-5">Europe</span><span class="hl-1">/</span><span class="hl-5">Kyiv</span><span class="hl-1">]</span><br/><span class="hl-5">$cronNext</span><span class="hl-1">[</span><span class="hl-6">0</span><span class="hl-1"> </span><span class="hl-6">9</span><span class="hl-1"> * * </span><span class="hl-6">1</span><span class="hl-1">-</span><span class="hl-6">5</span><span class="hl-1">;</span><span class="hl-6">3</span><span class="hl-1">;</span><span class="hl-5">Europe</span><span class="hl-1">/</span><span class="hl-5">Kyiv</span><span class="hl-1">]</span>
+</code><button type="button">Copy</button></pre>
+
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$setCron[code;expression;name;timezone?;persist?;maxOverdue?;restoredTicksLimit?;data?]</code></td>
+<td>Schedules a named cron job. Aliases include <code>$addCron</code> and <code>$cron</code>.</td>
+</tr>
+<tr>
+<td><code>$cronNext[expression;count?;timezone?;separator?]</code></td>
+<td>Returns the next 1–50 Unix timestamps in milliseconds as text. Defaults to one occurrence and a comma followed by a space as the separator.</td>
+</tr>
+<tr>
+<td><code>$clearCron[name]</code></td>
+<td>Cancels a cron job and returns a boolean. Aliases include <code>$stopCron</code> and <code>$deleteCron</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Both <code>$setCron</code> and <code>$cronNext</code> use the current context's time zone if you omit <code>timezone</code>.</p>
+<h2 id="configuration" class="tsd-anchor-link">Configuration<a href="#configuration" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Pass these options to <code>new ForgeTimers()</code>.</p>
 <table>
 <thead>
 <tr>
 <th>Option</th>
 <th>Type</th>
 <th>Default</th>
-<th>What it does</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
@@ -87,413 +177,376 @@ Only <strong>named</strong> timers are persisted. <code>$setTimeout[...;1h]</cod
 <td><code>storage</code></td>
 <td><code>&quot;forgedb&quot;</code> or <code>&quot;quorieldb&quot;</code></td>
 <td><code>&quot;forgedb&quot;</code></td>
-<td>Which extension keeps the timers. See <a href="#storage">Storage</a>.</td>
+<td>Selects the <a href="#storage">storage backend</a>.</td>
 </tr>
 <tr>
 <td><code>migrateFrom</code></td>
 <td><code>&quot;forgedb&quot;</code> or <code>&quot;quorieldb&quot;</code></td>
 <td>none</td>
-<td>Moves the stored timers out of that backend and into <code>storage</code>, once, on startup. See <a href="#storage">Storage</a>.</td>
+<td>Runs a <a href="#migration">migration</a> from this backend at each startup.</td>
 </tr>
 <tr>
 <td><code>keepSource</code></td>
 <td><code>boolean</code></td>
 <td><code>false</code></td>
-<td>Copies on migration instead of moving, leaving the old backend's timers where they are.</td>
+<td>Keeps the original records after copying them.</td>
 </tr>
 <tr>
 <td><code>events</code></td>
-<td><code>TimerEvent[]</code></td>
+<td><code>TimerEventName[]</code></td>
 <td>none</td>
-<td>Which timer events to listen to. See <a href="#events">Events</a>.</td>
+<td>Enables the listed <a href="#events">events</a>.</td>
 </tr>
 <tr>
 <td><code>timeoutConfig</code></td>
 <td><code>ITimeoutConfig</code></td>
 <td><code>{}</code></td>
-<td>How restored timeouts behave. Below.</td>
+<td>Sets restoration defaults for timeouts.</td>
 </tr>
 <tr>
 <td><code>intervalConfig</code></td>
 <td><code>IIntervalConfig</code></td>
 <td><code>{}</code></td>
-<td>How restored intervals behave. Below.</td>
+<td>Sets restoration defaults for intervals.</td>
 </tr>
 <tr>
 <td><code>cronConfig</code></td>
 <td><code>ICronConfig</code></td>
 <td><code>{}</code></td>
-<td>How restored crons behave. Below, same as an interval.</td>
+<td>Sets restoration defaults for cron jobs.</td>
 </tr>
 <tr>
 <td><code>pruneUnknownGuilds</code></td>
 <td><code>boolean</code></td>
 <td><code>false</code></td>
-<td>Deletes timers belonging to a guild the bot is no longer in, on startup.</td>
+<td>Deletes timers for guilds unavailable to the bot at startup.</td>
 </tr>
 </tbody>
 </table>
-<p>A timer is never held back by a guild it may never touch.</p>
-<p>A guild can go missing because of a Discord outage rather than a kick, and the deletion cannot be undone. Leave <code>pruneUnknownGuilds</code> off unless stale records are a real problem for you.</p>
-<p>Booting with thousands of stored timers costs nothing extra, and a timer that could not reach Discord keeps its record and is retried on the next boot.</p>
-<p><code>timeoutConfig</code>, <code>intervalConfig</code> and <code>cronConfig</code> accept:</p>
+<div class="tsd-alert tsd-alert-warning"><div class="tsd-alert-title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="assets/icons.svg#icon-alertWarning"></use></svg><span>Warning</span></div><p>
+Leave <code>pruneUnknownGuilds</code> disabled when sharding. A guild may belong to another shard or be temporarily unavailable during a Discord outage. Deletion is permanent.</p>
+</div>
+<h3 id="restoration" class="tsd-anchor-link">Restoration<a href="#restoration" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <table>
 <thead>
 <tr>
 <th>Option</th>
-<th>Kind</th>
-<th>Type</th>
+<th>Applies to</th>
 <th>Default</th>
-<th>What it does</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>persist</code></td>
-<td>all</td>
-<td><code>boolean</code></td>
+<td>All timers</td>
 <td><code>true</code></td>
-<td>Whether records are re-armed on startup. With <code>false</code>, timers are still written while the app runs, but the records are dropped on the next boot.</td>
+<td>Set to <code>false</code> to discard the record at the next startup. Named timers are still saved while the bot runs.</td>
 </tr>
 <tr>
 <td><code>maxOverdue</code></td>
-<td>all</td>
-<td><code>number</code> (ms)</td>
-<td>no limit</td>
-<td>How late a timer may be when the app comes back. <code>0</code> also means no limit.</td>
+<td>All timers</td>
+<td>No limit</td>
+<td>Maximum lateness in milliseconds, measured from the deadline. Zero disables the limit.</td>
 </tr>
 <tr>
 <td><code>restoredTicksLimit</code></td>
-<td>interval, cron</td>
-<td><code>number</code></td>
+<td>Intervals and cron jobs</td>
 <td><code>0</code></td>
-<td>How many ticks missed during downtime to replay. <code>0</code> replays none, <code>Infinity</code> all, and <code>n</code> at most <code>n</code>.</td>
+<td>Maximum missed executions to replay. Zero skips all missed runs. <code>Infinity</code> replays them all.</td>
 </tr>
 </tbody>
 </table>
-<blockquote>
-<p>⚠️ <strong>Warning</strong><br>
-<code>restoredTicksLimit: Infinity</code> on a 1-minute interval that was down for a day means 1440 executions on boot. Pair it with <code>maxOverdue</code> to bound the damage.</p>
-</blockquote>
-<p><code>maxOverdue</code> counts from the timer's <em>due time</em>. A timer due next week is never affected by a week of downtime. Past the limit a timeout is discarded, while an interval or a cron skips the stale run and carries on.</p>
-<p>Any of them can also be set on one timer, as arguments:</p>
-<pre><code class="js"><span class="hl-6">$setTimeout</span><span class="hl-1">[</span><span class="hl-6">code</span><span class="hl-1">;</span><span class="hl-6">time</span><span class="hl-1">;</span><span class="hl-6">name</span><span class="hl-1">;</span><span class="hl-6">persist</span><span class="hl-1">;</span><span class="hl-6">maxOverdue</span><span class="hl-1">;</span><span class="hl-6">data</span><span class="hl-1">]</span><br/><span class="hl-6">$setInterval</span><span class="hl-1">[</span><span class="hl-6">code</span><span class="hl-1">;</span><span class="hl-6">time</span><span class="hl-1">;</span><span class="hl-6">name</span><span class="hl-1">;</span><span class="hl-6">persist</span><span class="hl-1">;</span><span class="hl-6">maxOverdue</span><span class="hl-1">;</span><span class="hl-6">restoredTicksLimit</span><span class="hl-1">;</span><span class="hl-6">data</span><span class="hl-1">]</span><br/><span class="hl-6">$setCron</span><span class="hl-1">[</span><span class="hl-6">code</span><span class="hl-1">;</span><span class="hl-6">expression</span><span class="hl-1">;</span><span class="hl-6">name</span><span class="hl-1">;</span><span class="hl-6">timezone</span><span class="hl-1">;</span><span class="hl-6">persist</span><span class="hl-1">;</span><span class="hl-6">maxOverdue</span><span class="hl-1">;</span><span class="hl-6">restoredTicksLimit</span><span class="hl-1">;</span><span class="hl-6">data</span><span class="hl-1">]</span>
+<p>A timer due next week is unaffected by a week of downtime. If a timer exceeds <code>maxOverdue</code>, ForgeTimers discards a timeout and skips all missed runs for an interval or cron job. The next interval starts a full period after startup. A cron job resumes at the next match. Otherwise, intervals retain their original schedule.</p>
+<div class="tsd-alert tsd-alert-warning"><div class="tsd-alert-title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="assets/icons.svg#icon-alertWarning"></use></svg><span>Warning</span></div><p>
+A one-minute interval can replay 1,440 missed runs after a day offline. Use a finite <code>restoredTicksLimit</code> to cap the number of runs and <code>maxOverdue</code> to skip an expired backlog.</p>
+</div>
+<p>ForgeTimers compiles stored code at startup and fetches the channel on the first run.</p>
+<ul>
+<li>A temporary channel error leaves a timeout in storage for the next restart. Intervals and cron jobs retry on the next tick. The same applies while <code>guildOnly</code>, <code>allowBots</code> or <code>restrictions</code> block the command.</li>
+<li>If the original message is unavailable, the channel becomes the target. Without a channel, the guild becomes the target.</li>
+<li>Missing user or member information does not prevent execution. After a temporary error, intervals and cron jobs request it again on the next tick.</li>
+</ul>
+<h3 id="per-timer-options" class="tsd-anchor-link">Per-Timer Options<a href="#per-timer-options" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Optional arguments are marked with <code>?</code>. Leave an option blank to inherit its default for that timer kind.</p>
+<pre><code class="text">$setTimeout[code;time?;name?;persist?;maxOverdue?;data?]
+$setInterval[code;time?;name?;persist?;maxOverdue?;restoredTicksLimit?;data?]
+$setCron[code;expression;name;timezone?;persist?;maxOverdue?;restoredTicksLimit?;data?]
 </code><button type="button">Copy</button></pre>
 
-<p>A negative <code>maxOverdue</code> or <code>restoredTicksLimit</code> is never applied. As an argument it is an error and nothing gets scheduled, in the config it is ignored with a warning on startup.</p>
-<p>Leave an argument out to fall back to the config:</p>
-<pre><code class="js"><span class="hl-6">$setInterval</span><span class="hl-1">[...;1</span><span class="hl-6">m</span><span class="hl-1">;</span><span class="hl-6">example</span><span class="hl-1">;;;</span><span class="hl-4">Infinity</span><span class="hl-1">]</span>
+<p>This interval inherits <code>persist</code> and <code>maxOverdue</code> and replays all eligible missed ticks.</p>
+<pre><code class="js"><span class="hl-5">$setInterval</span><span class="hl-1">[</span><span class="hl-5">$sendMessage</span><span class="hl-1">[</span><span class="hl-5">$channelID</span><span class="hl-1">;</span><span class="hl-5">Check</span><span class="hl-1">-</span><span class="hl-3">in</span><span class="hl-1">];1</span><span class="hl-5">m</span><span class="hl-1">;</span><span class="hl-5">example</span><span class="hl-1">;;;</span><span class="hl-3">Infinity</span><span class="hl-1">]</span>
 </code><button type="button">Copy</button></pre>
 
-<p>That interval replays every missed tick whatever <code>intervalConfig.restoredTicksLimit</code> says, and still takes <code>persist</code> and <code>maxOverdue</code> from the config.</p>
-<p>The last argument, <code>data</code>, is any text you want kept with the timer, such as what a reminder should say or a tag to find it by. Read it back with <code>$timerData[data]</code> or <code>$getTimer[...;data]</code>, and search for it with <code>$findTimer[data;...]</code>:</p>
-<pre><code class="js"><span class="hl-6">$setTimeout</span><span class="hl-1">[</span><span class="hl-6">$sendMessage</span><span class="hl-1">[</span><span class="hl-6">$channelID</span><span class="hl-1">;</span><span class="hl-6">$timerData</span><span class="hl-1">[</span><span class="hl-6">data</span><span class="hl-1">]];1</span><span class="hl-6">h</span><span class="hl-1">;</span><span class="hl-6">reminder</span><span class="hl-1">;;;</span><span class="hl-6">Take</span><span class="hl-1"> </span><span class="hl-6">out</span><span class="hl-1"> </span><span class="hl-6">the</span><span class="hl-1"> </span><span class="hl-6">trash</span><span class="hl-1">]</span>
+<p>Negative values for <code>maxOverdue</code> or <code>restoredTicksLimit</code> prevent scheduling when passed as arguments. In the extension configuration, they trigger a warning. A negative <code>maxOverdue</code> imposes no limit and a negative <code>restoredTicksLimit</code> disables replay.</p>
+<p>Use <code>data</code> to save text with a timer. Read it with <code>$timerData[data]</code> inside the timer or <code>$getTimer[timeout;reminder;data]</code> from another command. Search by value with <code>$findTimer[data;Take out the trash]</code>.</p>
+<pre><code class="js"><span class="hl-5">$setTimeout</span><span class="hl-1">[</span><span class="hl-5">$sendMessage</span><span class="hl-1">[</span><span class="hl-5">$channelID</span><span class="hl-1">;</span><span class="hl-5">$timerData</span><span class="hl-1">[</span><span class="hl-5">data</span><span class="hl-1">]];1</span><span class="hl-5">h</span><span class="hl-1">;</span><span class="hl-5">reminder</span><span class="hl-1">;;;</span><span class="hl-5">Take</span><span class="hl-1"> </span><span class="hl-5">out</span><span class="hl-1"> </span><span class="hl-5">the</span><span class="hl-1"> </span><span class="hl-5">trash</span><span class="hl-1">]</span>
 </code><button type="button">Copy</button></pre>
 
-<p>A duration has no upper bound, so months are fine. Only <code>Infinity</code> is refused. An interval that survives a restart resumes on the time left on its current tick, which keeps restarts from pushing its schedule later.</p>
-<h3 align="center">Storage</h3><hr>
-<p>Timers go wherever you already keep your data. Pick the extension with <code>storage</code>:</p>
-<pre><code class="js"><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-5">timers</span><span class="hl-1"> = </span><span class="hl-4">new</span><span class="hl-1"> </span><span class="hl-0">ForgeTimers</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-6">storage:</span><span class="hl-1"> </span><span class="hl-2">&quot;quorieldb&quot;</span><span class="hl-1"> </span><span class="hl-3">// &quot;forgedb&quot; by default</span><br/><span class="hl-1">})</span>
-</code><button type="button">Copy</button></pre>
-
+<h2 id="storage" class="tsd-anchor-link">Storage<a href="#storage" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <table>
 <thead>
 <tr>
-<th><code>storage</code></th>
-<th>Extension</th>
-<th>Where the timers land</th>
-<th>To install</th>
+<th>Backend</th>
+<th>Supported databases</th>
+<th>Timer location</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>&quot;forgedb&quot;</code></td>
 <td><a href="https://github.com/tryforge/ForgeDB">ForgeDB</a></td>
-<td>Whatever it is connected to: sqlite, mongodb, mysql or postgres.</td>
-<td><code>npm i @tryforge/forge.db</code></td>
+<td>SQLite, MySQL, PostgreSQL, MongoDB</td>
+<td>Uses the configured database. SQLite stores timers in <code>timers.db</code> alongside ForgeDB's database.</td>
 </tr>
 <tr>
-<td><code>&quot;quorieldb&quot;</code></td>
 <td><a href="https://github.com/quoriel/db">QuorielDB</a></td>
-<td>LMDB, under a <code>timers</code> record type.</td>
-<td><code>npm i @quoriel/db</code></td>
+<td>LMDB</td>
+<td>Uses the <code>timers</code> record type under the configured <code>path</code> (default <code>database</code>).</td>
 </tr>
 </tbody>
 </table>
-<p><strong>ForgeDB</strong> needs nothing extra. Set it up as usual and the timers follow. On sqlite that means a <code>timers.db</code> file next to ForgeDB's own database.</p>
-<p><strong>QuorielDB</strong> keeps them in its own store folder, <code>database</code> unless you gave QuorielDB another <code>path</code>. It registers the record type on startup and leaves your <code>config.json</code> alone, so there is nothing to set up. The timers can be read with QuorielDB's own functions:</p>
-<pre><code class="js"><span class="hl-6">$getRecord</span><span class="hl-1">[</span><span class="hl-6">timers</span><span class="hl-1">;</span><span class="hl-6">timeout</span><span class="hl-1">:</span><span class="hl-6">reminder</span><span class="hl-1">]</span>
+<p>QuorielDB registers the record type at startup without modifying <code>config.json</code>. You can read a timer directly with <code>$getRecord[timers;timeout:reminder]</code>.</p>
+<p>If the store fails to open, new timers run in memory for that session. If stored timers cannot be read at startup, ForgeTimers retries for about 20 seconds, then leaves them inactive until the next restart. New timers are still saved. A failed write preserves an existing local schedule. If a new timer cannot be written and its record cannot be read, it runs in memory and logs a warning. You can clear or replace this timer, but other controls return <code>false</code>. Its ticks and completion leave the record of another timer untouched, so that timer may return after a restart. If cancellation succeeds but deleting the record fails, the timer can return after a restart.</p>
+<h3 id="migration" class="tsd-anchor-link">Migration<a href="#migration" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Changing <code>storage</code> alone leaves existing timers in the old database. To move timers from ForgeDB to QuorielDB, register both database extensions and use the following configuration for one startup.</p>
+<pre><code class="js"><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-4">timers</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">ForgeTimers</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-5">storage:</span><span class="hl-1"> </span><span class="hl-2">&quot;quorieldb&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-5">migrateFrom:</span><span class="hl-1"> </span><span class="hl-2">&quot;forgedb&quot;</span><br/><span class="hl-1">})</span>
 </code><button type="button">Copy</button></pre>
 
-<blockquote>
-<p>⚠️ <strong>Warning</strong><br>
-Only one of the two is used. Whichever you pick must be installed and listed in <code>extensions</code>, or the extension refuses to load.</p>
-</blockquote>
-<p><strong>Switching backends.</strong> Timers already stored do not follow on their own. Point <code>migrateFrom</code> at the old backend for one boot:</p>
-<pre><code class="js"><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-5">timers</span><span class="hl-1"> = </span><span class="hl-4">new</span><span class="hl-1"> </span><span class="hl-0">ForgeTimers</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-6">storage:</span><span class="hl-1"> </span><span class="hl-2">&quot;quorieldb&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-6">migrateFrom:</span><span class="hl-1"> </span><span class="hl-2">&quot;forgedb&quot;</span><br/><span class="hl-1">})</span>
-</code><button type="button">Copy</button></pre>
-
-<p>Both extensions have to be in <code>extensions</code> for that boot, since the old one is what the timers are read through. Drop <code>migrateFrom</code> and the old extension once the log says it is done.</p>
-<p>Deadlines carry over untouched. If a name is already taken in the new backend, the one already there wins and the other is named in the log.</p>
-<p>Running the migration twice is safe. It cannot bring back a timer that has since fired. <code>keepSource: true</code> copies instead of moving, which means it repeats every boot until <code>migrateFrom</code> goes.</p>
-<h3 align="center">Cron</h3><hr>
-<p>An interval keeps a gap, a cron keeps the wall clock. A 24 hour interval drifts by an hour twice a year, while <code>0 9 * * *</code> stays at nine in the morning through every daylight saving change.</p>
-<pre><code class="js"><span class="hl-6">$setCron</span><span class="hl-1">[</span><span class="hl-6">$sendMessage</span><span class="hl-1">[</span><span class="hl-6">$channelID</span><span class="hl-1">;</span><span class="hl-6">standup</span><span class="hl-1">];</span><span class="hl-7">0</span><span class="hl-1"> </span><span class="hl-7">9</span><span class="hl-1"> * * </span><span class="hl-7">1</span><span class="hl-1">-</span><span class="hl-7">5</span><span class="hl-1">;</span><span class="hl-6">standup</span><span class="hl-1">;</span><span class="hl-6">Europe</span><span class="hl-1">/</span><span class="hl-6">Kyiv</span><span class="hl-1">]</span>
-</code><button type="button">Copy</button></pre>
-
+<p>ForgeTimers copies every timer, verifies the copies and only then deletes the originals. Deadlines are preserved, and timers already in the new database are kept. Check the log for timers left in the old database before removing <code>migrateFrom</code> and the old extension.</p>
+<div class="tsd-alert tsd-alert-warning"><div class="tsd-alert-title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="assets/icons.svg#icon-alertWarning"></use></svg><span>Warning</span></div><p>
+Stop other bots that use either database before migrating. If migration stops or fails, stored timers remain inactive and new timers run in memory for that session. If an older version of ForgeTimers has already copied your timers with <code>keepSource</code>, remove <code>migrateFrom</code> before you update. Otherwise, timers that have finished since then are copied and run once more.</p>
+</div>
+<p>The <a href="documents/migration.html">migration guide</a> explains how to resolve conflicts and failures, keep the originals, return to the previous database and clear a database.</p>
+<h2 id="functions" class="tsd-anchor-link">Functions<a href="#functions" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Use <code>timeout</code>, <code>interval</code> or <code>cron</code> for <code>kind</code>. A timer can be stored without running, or running without a stored record.</p>
+<h3 id="reading-timers" class="tsd-anchor-link">Reading Timers<a href="#reading-timers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <table>
 <thead>
 <tr>
 <th>Function</th>
 <th>Returns</th>
-<th>What it does</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>$setCron[code;expression;name;timezone?;persist?;maxOverdue?;restoredTicksLimit?;data?]</code></td>
-<td>nothing</td>
-<td>Runs code on a cron expression. Aliased as <code>$cron</code>.</td>
-</tr>
-<tr>
-<td><code>$clearCron[name]</code></td>
-<td>boolean</td>
-<td>Cancels a cron and forgets it. Aliased as <code>$stopCron</code> and <code>$deleteCron</code>.</td>
-</tr>
-<tr>
-<td><code>$cronNext[expression;count?;timezone?;separator?]</code></td>
-<td>unix ms, joined</td>
-<td>When an expression comes round next, <code>count</code> times, 1 by default and 50 at most. Handy for checking one before scheduling it.</td>
-</tr>
-</tbody>
-</table>
-<h3 align="center">Reading timers</h3><hr>
-<p>Stored timers can be read back from commands:</p>
-<table>
-<thead>
-<tr>
-<th>Function</th>
-<th>Returns</th>
-<th>What it does</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>$getTimer[kind;name;property?]</code></td>
-<td>one field, or the timer as JSON</td>
-<td>Reads one timer. Without a property you get the whole data.</td>
+<td>Value or JSON object</td>
+<td>Reads a <a href="#properties">property</a> or the entire stored timer.</td>
 </tr>
 <tr>
 <td><code>$getAllTimers[kind?;property?;separator?]</code></td>
-<td>JSON array, or one joined string</td>
-<td>Every stored timer, optionally only one kind of them.</td>
+<td>JSON array or text</td>
+<td>Lists stored timers, optionally filtered by kind. Supply a property and separator to join values as text.</td>
 </tr>
 <tr>
 <td><code>$findTimer[property;value;...]</code></td>
 <td>JSON array</td>
-<td>Every stored timer whose properties all match. Aliased as <code>$findTimers</code>.</td>
-</tr>
-<tr>
-<td><code>$clearTimers[property;value;...]</code></td>
-<td>number</td>
-<td>Cancels and forgets every one of those, and says how many. Aliased as <code>$stopTimers</code> and <code>$deleteTimers</code>.</td>
+<td>Finds stored timers matching every pair. Alias <code>$findTimers</code>.</td>
 </tr>
 <tr>
 <td><code>$timersCount[kind?]</code></td>
-<td>number</td>
-<td>How many timers are stored, of one kind or of every kind.</td>
+<td>Number</td>
+<td>Counts all stored timers or only those of the specified kind.</td>
 </tr>
 <tr>
 <td><code>$timerExists[kind;name]</code></td>
-<td>boolean</td>
-<td>Whether a timer is <strong>stored</strong> under that name, running or not.</td>
+<td>Boolean</td>
+<td>Checks whether a record exists, including paused timers.</td>
 </tr>
 <tr>
 <td><code>$timerRunning[kind;name]</code></td>
-<td>boolean</td>
-<td>Whether one is <strong>armed</strong> under that name right now.</td>
-</tr>
-<tr>
-<td><code>$rescheduleTimer[kind;name;schedule;timezone?]</code></td>
-<td>boolean</td>
-<td>Gives a stored timer a new schedule, keeping everything else it was scheduled with.</td>
-</tr>
-<tr>
-<td><code>$extendTimer[kind;name;time]</code></td>
-<td>boolean</td>
-<td>Moves a timer's next run later by <code>time</code>, keeping its schedule. Works on every kind and on paused timers. A timer already overdue counts <code>time</code> from now. A negative <code>time</code> brings a timeout or an interval closer, while a cron refuses it and returns <code>false</code>.</td>
-</tr>
-<tr>
-<td><code>$pauseTimer[kind;name]</code></td>
-<td>boolean</td>
-<td>Puts a timer on hold, keeping what is left of its wait.</td>
-</tr>
-<tr>
-<td><code>$resumeTimer[kind;name]</code></td>
-<td>boolean</td>
-<td>Starts a paused timer again, from where its wait was left.</td>
-</tr>
-<tr>
-<td><code>$executeTimer[kind;name]</code></td>
-<td>boolean</td>
-<td>Runs a stored timer's code now, leaving the timer itself untouched. Aliased as <code>$runTimer</code>.</td>
-</tr>
-<tr>
-<td><code>$clearTimer[kind;name]</code></td>
-<td>boolean</td>
-<td>Cancels a timer of any kind and forgets it. Aliased as <code>$stopTimer</code> and <code>$deleteTimer</code>.</td>
-</tr>
-<tr>
-<td><code>$wipeTimers</code></td>
-<td>number</td>
-<td>Cancels every running timer, on all shards, and clears the stored ones. Returns how many were running.</td>
+<td>Boolean</td>
+<td>Checks whether the timer is active on a reachable shard.</td>
 </tr>
 <tr>
 <td><code>$timerData[property?]</code></td>
-<td>one field, or the timer as JSON</td>
-<td>Reads the timer an <a href="#events">event</a> is about.</td>
+<td>Value or JSON object</td>
+<td>Reads the timer in a timer event or inside its own code. Anonymous timers must supply <code>data</code> to use this function.</td>
 </tr>
 </tbody>
 </table>
-<pre><code class="js"><span class="hl-6">$getTimer</span><span class="hl-1">[</span><span class="hl-6">timeout</span><span class="hl-1">;</span><span class="hl-6">reminder</span><span class="hl-1">;</span><span class="hl-6">timeLeft</span><span class="hl-1">]</span><br/><span class="hl-6">$getAllTimers</span><span class="hl-1">[</span><span class="hl-6">interval</span><span class="hl-1">]</span>
+<pre><code class="js"><span class="hl-5">$getTimer</span><span class="hl-1">[</span><span class="hl-5">timeout</span><span class="hl-1">;</span><span class="hl-5">reminder</span><span class="hl-1">;</span><span class="hl-5">timeLeft</span><span class="hl-1">]</span><br/><span class="hl-5">$getAllTimers</span><span class="hl-1">[</span><span class="hl-5">interval</span><span class="hl-1">]</span><br/><span class="hl-5">$getAllTimers</span><span class="hl-1">[</span><span class="hl-5">interval</span><span class="hl-1">;</span><span class="hl-5">name</span><span class="hl-1">]                 </span><span class="hl-7">// [&quot;beat&quot;,&quot;daily&quot;]</span><br/><span class="hl-5">$getAllTimers</span><span class="hl-1">[</span><span class="hl-5">interval</span><span class="hl-1">;</span><span class="hl-5">name</span><span class="hl-1">;, ]              </span><span class="hl-7">// beat, daily</span><br/><span class="hl-5">$findTimer</span><span class="hl-1">[</span><span class="hl-5">channelID</span><span class="hl-1">;</span><span class="hl-5">$channelID</span><span class="hl-1">]</span><br/><span class="hl-5">$findTimer</span><span class="hl-1">[</span><span class="hl-5">authorID</span><span class="hl-1">;</span><span class="hl-5">$authorID</span><span class="hl-1">;</span><span class="hl-5">kind</span><span class="hl-1">;</span><span class="hl-5">cron</span><span class="hl-1">]     </span><span class="hl-7">// cron jobs scheduled by this user</span><br/><span class="hl-5">$findTimer</span><span class="hl-1">[</span><span class="hl-5">paused</span><span class="hl-1">;</span><span class="hl-3">true</span><span class="hl-1">]</span>
 </code><button type="button">Copy</button></pre>
 
-<p><code>$getAllTimers</code> gives the whole of every timer by default. Name a property to get just that one as a list, and add a separator to get plain text instead:</p>
-<pre><code class="js"><span class="hl-6">$getAllTimers</span><span class="hl-1">[</span><span class="hl-6">interval</span><span class="hl-1">;</span><span class="hl-6">name</span><span class="hl-1">]        </span><span class="hl-3">// [&quot;beat&quot;,&quot;daily&quot;]</span><br/><span class="hl-6">$getAllTimers</span><span class="hl-1">[</span><span class="hl-6">interval</span><span class="hl-1">;</span><span class="hl-6">name</span><span class="hl-1">;, ]     </span><span class="hl-3">// beat, daily</span>
+<h3 id="managing-timers" class="tsd-anchor-link">Managing Timers<a href="#managing-timers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Returns</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$rescheduleTimer[kind;name;schedule;timezone?]</code></td>
+<td>Boolean</td>
+<td>Changes the duration of a timeout or interval, or the expression and optional time zone of a cron job.</td>
+</tr>
+<tr>
+<td><code>$extendTimer[kind;name;time]</code></td>
+<td>Boolean</td>
+<td>Shifts the next execution without changing the recurring schedule. For overdue timers the delay starts now. Negative values advance timeouts and intervals. Cron jobs reject them with <code>false</code>.</td>
+</tr>
+<tr>
+<td><code>$pauseTimer[kind;name]</code></td>
+<td>Boolean</td>
+<td>Pauses a timer and saves its remaining delay.</td>
+</tr>
+<tr>
+<td><code>$resumeTimer[kind;name]</code></td>
+<td>Boolean</td>
+<td>Resumes a paused timer with its saved variables.</td>
+</tr>
+<tr>
+<td><code>$executeTimer[kind;name]</code></td>
+<td>Boolean</td>
+<td>Runs the stored code once, even while paused. Alias <code>$runTimer</code>.</td>
+</tr>
+<tr>
+<td><code>$clearTimer[kind;name]</code></td>
+<td>Boolean</td>
+<td>Returns <code>true</code> if it canceled the active schedule or deleted the record. Aliases include <code>$stopTimer</code> and <code>$deleteTimer</code>.</td>
+</tr>
+<tr>
+<td><code>$clearTimers[property;value;...]</code></td>
+<td>Number</td>
+<td>Cancels stored timers matching all filters. Counts each canceled schedule or deleted record once, including deleted paused timers. Aliases include <code>$stopTimers</code> and <code>$deleteTimers</code>.</td>
+</tr>
+<tr>
+<td><code>$wipeTimers</code></td>
+<td>Number</td>
+<td>Cancels active named timers on reachable shards and attempts to clear all stored records. Returns the number of active timers canceled.</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="js"><span class="hl-5">$rescheduleTimer</span><span class="hl-1">[</span><span class="hl-5">timeout</span><span class="hl-1">;</span><span class="hl-5">reminder</span><span class="hl-1">;30</span><span class="hl-5">m</span><span class="hl-1">]</span><br/><span class="hl-5">$rescheduleTimer</span><span class="hl-1">[</span><span class="hl-5">cron</span><span class="hl-1">;</span><span class="hl-5">standup</span><span class="hl-1">;</span><span class="hl-6">0</span><span class="hl-1"> </span><span class="hl-6">17</span><span class="hl-1"> * * </span><span class="hl-6">1</span><span class="hl-1">-</span><span class="hl-6">5</span><span class="hl-1">]</span><br/><span class="hl-5">$rescheduleTimer</span><span class="hl-1">[</span><span class="hl-5">cron</span><span class="hl-1">;</span><span class="hl-5">standup</span><span class="hl-1">;</span><span class="hl-6">0</span><span class="hl-1"> </span><span class="hl-6">9</span><span class="hl-1"> * * </span><span class="hl-6">1</span><span class="hl-1">-</span><span class="hl-6">5</span><span class="hl-1">;</span><span class="hl-5">Europe</span><span class="hl-1">/</span><span class="hl-5">London</span><span class="hl-1">]</span><br/><span class="hl-5">$extendTimer</span><span class="hl-1">[</span><span class="hl-5">timeout</span><span class="hl-1">;</span><span class="hl-5">reminder</span><span class="hl-1">;10</span><span class="hl-5">m</span><span class="hl-1">]</span>
 </code><button type="button">Copy</button></pre>
 
-<p><code>$findTimer</code> takes <a href="#properties">properties</a> and values in pairs, and returns every timer where <strong>all</strong> of them match:</p>
-<pre><code class="js"><span class="hl-6">$findTimer</span><span class="hl-1">[</span><span class="hl-6">channelID</span><span class="hl-1">;</span><span class="hl-6">$channelID</span><span class="hl-1">]            </span><span class="hl-3">// everything waiting on this channel</span><br/><span class="hl-6">$findTimer</span><span class="hl-1">[</span><span class="hl-6">authorID</span><span class="hl-1">;</span><span class="hl-6">$authorID</span><span class="hl-1">;</span><span class="hl-6">kind</span><span class="hl-1">;</span><span class="hl-6">cron</span><span class="hl-1">]      </span><span class="hl-3">// this user&#39;s crons</span><br/><span class="hl-6">$findTimer</span><span class="hl-1">[</span><span class="hl-6">paused</span><span class="hl-1">;</span><span class="hl-4">true</span><span class="hl-1">]                     </span><span class="hl-3">// everything on hold</span>
-</code><button type="button">Copy</button></pre>
-
-<p><code>$clearTimers</code> takes the same pairs and cancels everything they match, returning how many. <code>$clearTimer[kind;name]</code> cancels one of any kind.</p>
-<p><code>$executeTimer</code> runs the timer's code now and changes nothing else. The deadline stays, the record stays, an interval does not count it as a tick, and no <a href="#events">event</a> is reported. It runs a paused timer too.</p>
-<p>These two ask about different places, and either can be true on its own:</p>
-<pre><code class="js"><span class="hl-6">$timerExists</span><span class="hl-1">[</span><span class="hl-6">timeout</span><span class="hl-1">;</span><span class="hl-6">reminder</span><span class="hl-1">]    </span><span class="hl-3">// there is a record in the database</span><br/><span class="hl-6">$timerRunning</span><span class="hl-1">[</span><span class="hl-6">timeout</span><span class="hl-1">;</span><span class="hl-6">reminder</span><span class="hl-1">]   </span><span class="hl-3">// something is counting down in this process</span>
-</code><button type="button">Copy</button></pre>
-
-<p>A paused timer is stored but not armed. One scheduled while the database was down is armed but not stored.</p>
-<p>Pausing keeps the record and the time left, and a restart leaves the timer paused. <code>$resumeTimer</code> starts it again from where it stopped, rebuilt from the record with the variables it was scheduled with. <code>$rescheduleTimer</code> leaves it paused too, with the whole new wait ahead.</p>
-<p><code>$rescheduleTimer</code> takes a duration for a timeout or an interval, and an expression for a cron.</p>
-<pre><code class="js"><span class="hl-6">$rescheduleTimer</span><span class="hl-1">[</span><span class="hl-6">timeout</span><span class="hl-1">;</span><span class="hl-6">reminder</span><span class="hl-1">;30</span><span class="hl-6">m</span><span class="hl-1">]</span><br/><span class="hl-6">$rescheduleTimer</span><span class="hl-1">[</span><span class="hl-6">cron</span><span class="hl-1">;</span><span class="hl-6">standup</span><span class="hl-1">;</span><span class="hl-7">0</span><span class="hl-1"> </span><span class="hl-7">17</span><span class="hl-1"> * * </span><span class="hl-7">1</span><span class="hl-1">-</span><span class="hl-7">5</span><span class="hl-1">]</span><br/><span class="hl-6">$rescheduleTimer</span><span class="hl-1">[</span><span class="hl-6">cron</span><span class="hl-1">;</span><span class="hl-6">standup</span><span class="hl-1">;</span><span class="hl-7">0</span><span class="hl-1"> </span><span class="hl-7">9</span><span class="hl-1"> * * </span><span class="hl-7">1</span><span class="hl-1">-</span><span class="hl-7">5</span><span class="hl-1">;</span><span class="hl-6">Europe</span><span class="hl-1">/</span><span class="hl-6">London</span><span class="hl-1">]   </span><span class="hl-3">// and a new zone with it</span><br/><span class="hl-6">$extendTimer</span><span class="hl-1">[</span><span class="hl-6">timeout</span><span class="hl-1">;</span><span class="hl-6">reminder</span><span class="hl-1">;10</span><span class="hl-6">m</span><span class="hl-1">]   </span><span class="hl-3">// snooze it by ten minutes</span>
-</code><button type="button">Copy</button></pre>
-
-<h4 align="center">Properties</h4>
-<p>The third argument of <code>$getTimer</code>, and the names an <a href="#events">event</a> reads with <code>$timerData</code>:</p>
+<ul>
+<li><strong>Pausing.</strong> Paused timers survive restarts unless <code>persist</code> is <code>false</code>. Timeouts and intervals resume with the remaining delay. A paused cron job keeps its deadline. If it has passed, the job resumes at the next match. Extending or rescheduling a paused timer keeps it paused.</li>
+<li><strong>Manual execution.</strong> <code>$executeTimer</code> leaves the record and deadline unchanged, does not count as a scheduled tick and emits no timer events. If the code runs on another shard, the function waits up to 15 seconds for it to finish, then returns <code>false</code> even if the code is still running.</li>
+<li><strong>Bulk cancellation.</strong> Preview the matching records with <code>$findTimer</code> before using the same filters with <code>$clearTimers</code>.</li>
+</ul>
+<div class="tsd-alert tsd-alert-warning"><div class="tsd-alert-title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="assets/icons.svg#icon-alertWarning"></use></svg><span>Warning</span></div><p>
+<code>$wipeTimers</code> deletes paused records but counts only active schedules. Anonymous timers keep running. If storage never opened, <code>$wipeTimers</code> cancels active named timers in memory only. If a database wipe fails, the function reports an error and stored timers may return on restart.</p>
+</div>
+<h3 id="properties" class="tsd-anchor-link">Properties<a href="#properties" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Use these names with <code>$getTimer</code>, <code>$timerData</code>, <code>$oldTimer</code>, <code>$newTimer</code> and property filters.</p>
 <table>
 <thead>
 <tr>
 <th>Property</th>
 <th>Type</th>
-<th>What it is</th>
+<th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>id</code></td>
-<td>string</td>
-<td><code>kind:name</code>, unique across the database.</td>
+<td>String</td>
+<td>Unique storage key in the form <code>kind:name</code>.</td>
 </tr>
 <tr>
 <td><code>name</code></td>
-<td>string</td>
-<td>The name the timer was scheduled under. Unique per kind.</td>
+<td>String</td>
+<td>Timer name, unique within its kind.</td>
 </tr>
 <tr>
 <td><code>kind</code></td>
-<td><code>timeout</code>, <code>interval</code> or <code>cron</code></td>
-<td>Which of the three it is.</td>
+<td>String</td>
+<td><code>timeout</code>, <code>interval</code> or <code>cron</code>.</td>
 </tr>
 <tr>
 <td><code>code</code></td>
-<td>string</td>
-<td>The ForgeScript the timer runs.</td>
+<td>String</td>
+<td>ForgeScript code to execute.</td>
 </tr>
 <tr>
 <td><code>duration</code></td>
-<td>number (ms)</td>
-<td>The delay for a timeout, the tick length for an interval. Always <code>0</code> for a cron, which keeps no gap.</td>
+<td>Number (ms)</td>
+<td>Timeout delay or interval length. Always <code>0</code> for cron jobs.</td>
 </tr>
 <tr>
 <td><code>cron</code></td>
-<td>string</td>
-<td>The expression a cron runs on, empty for the kinds that keep a gap instead.</td>
+<td>String</td>
+<td>Cron expression. Empty for other timer kinds.</td>
 </tr>
 <tr>
 <td><code>timezone</code></td>
-<td>string</td>
-<td>The zone that expression is read in. Empty for the kinds that keep a gap instead.</td>
+<td>String</td>
+<td>Cron time zone. Empty for other timer kinds.</td>
 </tr>
 <tr>
 <td><code>timestamp</code></td>
-<td>number (unix ms)</td>
-<td>When the timer was scheduled.</td>
+<td>Number</td>
+<td>Creation time as a Unix timestamp in milliseconds.</td>
 </tr>
 <tr>
 <td><code>fireAt</code></td>
-<td>number (unix ms)</td>
-<td>When it is due next.</td>
+<td>Number</td>
+<td>Next execution time as a Unix timestamp in milliseconds.</td>
 </tr>
 <tr>
 <td><code>timeLeft</code></td>
-<td>number (ms)</td>
-<td>How long until then, from right now. Negative once it is overdue.</td>
+<td>Number (ms)</td>
+<td>Remaining delay, frozen while paused and zero when due or overdue.</td>
 </tr>
 <tr>
 <td><code>paused</code></td>
-<td>boolean</td>
-<td>Whether it is on hold. A paused timer keeps its <code>timeLeft</code> frozen where <code>$pauseTimer</code> left it.</td>
+<td>Boolean</td>
+<td>Whether the timer is paused.</td>
 </tr>
 <tr>
 <td><code>guildID</code></td>
-<td>snowflake</td>
-<td>The guild it was scheduled in, empty when it belongs to none.</td>
+<td>Snowflake</td>
+<td>Guild where the timer was scheduled, if any.</td>
 </tr>
 <tr>
 <td><code>channelID</code></td>
-<td>snowflake</td>
-<td>The channel it answers in, empty when it was scheduled outside one.</td>
+<td>Snowflake</td>
+<td>Original channel, if available.</td>
 </tr>
 <tr>
 <td><code>authorID</code></td>
-<td>snowflake</td>
-<td>Who scheduled it.</td>
+<td>Snowflake</td>
+<td>User who scheduled the timer.</td>
 </tr>
 <tr>
 <td><code>messageID</code></td>
-<td>snowflake</td>
-<td>The message it was scheduled from, if there was one.</td>
+<td>Snowflake</td>
+<td>Original message, if available.</td>
 </tr>
 <tr>
 <td><code>args</code></td>
 <td>JSON array</td>
-<td>The command arguments present when it was scheduled.</td>
+<td>Command arguments captured when the timer was scheduled.</td>
 </tr>
 <tr>
 <td><code>config</code></td>
 <td>JSON object</td>
-<td>The options the call spelled out for this timer, empty when it named none.</td>
+<td>Explicit per-timer overrides, empty if none were provided.</td>
 </tr>
 <tr>
 <td><code>data</code></td>
-<td>string</td>
-<td>The text it was scheduled with as <code>data</code>, empty when it was given none.</td>
+<td>String</td>
+<td>Custom text supplied when scheduling the timer, empty by default.</td>
 </tr>
 </tbody>
 </table>
-<h3 align="center">Events</h3><hr>
-<p>A timer's own code says what it does. Events say what happened to it. Use them for logging, for telling a channel that a reminder was lost, or for watching what a restart picked up.</p>
-<p>Name the ones you want, then write commands for them:</p>
-<pre><code class="js"><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-5">timers</span><span class="hl-1"> = </span><span class="hl-4">new</span><span class="hl-1"> </span><span class="hl-0">ForgeTimers</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-6">events:</span><span class="hl-1"> [</span><span class="hl-2">&quot;timerFire&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;timerDrop&quot;</span><span class="hl-1">]</span><br/><span class="hl-1">})</span><br/><br/><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-5">client</span><span class="hl-1"> = </span><span class="hl-4">new</span><span class="hl-1"> </span><span class="hl-0">ForgeClient</span><span class="hl-1">({ </span><br/><span class="hl-1">    </span><span class="hl-6">extensions:</span><span class="hl-1"> [</span><br/><span class="hl-1">        </span><span class="hl-6">db</span><span class="hl-1">, </span><br/><span class="hl-1">        </span><span class="hl-6">timers</span><br/><span class="hl-1">    ] </span><br/><span class="hl-1">})</span><br/><br/><span class="hl-6">timers</span><span class="hl-1">.</span><span class="hl-6">commands</span><span class="hl-1">.</span><span class="hl-0">add</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-6">type:</span><span class="hl-1"> </span><span class="hl-2">&quot;timerDrop&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-6">code:</span><span class="hl-1"> </span><span class="hl-2">`</span><br/><span class="hl-2">        $sendMessage[$timerData[channelID];Lost the $timerData[kind] &quot;$timerData[name]&quot;: $eventData[dropReason]]</span><br/><span class="hl-2">    `</span><br/><span class="hl-1">})</span><br/><br/><span class="hl-3">// or from a folder</span><br/><span class="hl-6">timers</span><span class="hl-1">.</span><span class="hl-6">commands</span><span class="hl-1">.</span><span class="hl-0">load</span><span class="hl-1">(</span><span class="hl-2">&quot;events&quot;</span><span class="hl-1">)</span>
+<h2 id="events" class="tsd-anchor-link">Events<a href="#events" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Enable events in the <code>ForgeTimers</code> constructor. In the <a href="#setup">setup example</a>, add <code>events: [&quot;timerFire&quot;, &quot;timerDrop&quot;]</code> to the timer options. Register commands after creating the client and before login.</p>
+<pre><code class="js"><span class="hl-5">timers</span><span class="hl-1">.</span><span class="hl-5">commands</span><span class="hl-1">.</span><span class="hl-0">add</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-5">type:</span><span class="hl-1"> </span><span class="hl-2">&quot;timerDrop&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-5">code:</span><span class="hl-1"> </span><span class="hl-2">`</span><br/><span class="hl-2">        $sendMessage[$timerData[channelID];Dropped $timerData[kind] &quot;$timerData[name]&quot;: $eventData[dropReason]]</span><br/><span class="hl-2">    `</span><br/><span class="hl-1">})</span>
 </code><button type="button">Copy</button></pre>
 
-<p>The events:</p>
+<p>To load event commands from a directory, use <code>timers.commands.load(&quot;events&quot;)</code>.</p>
 <table>
 <thead>
 <tr>
 <th>Event</th>
-<th>When</th>
-<th>Also reads</th>
+<th>When it fires</th>
+<th>Event data</th>
 </tr>
 </thead>
 <tbody>
@@ -504,79 +557,78 @@ Only one of the two is used. Whichever you pick must be installed and listed in 
 </tr>
 <tr>
 <td><code>timerFire</code></td>
-<td>A timer's code ran, whether a timeout going off, an interval ticking or a cron coming round.</td>
+<td>A timeout, interval or cron job ran its scheduled code.</td>
 <td></td>
 </tr>
 <tr>
 <td><code>timerError</code></td>
-<td>A timer's code stopped on an error.</td>
-<td><code>errorMessage</code>.</td>
+<td>An error stopped execution. Recurring timers keep their schedule.</td>
+<td><code>errorMessage</code></td>
 </tr>
 <tr>
 <td><code>timerCancel</code></td>
-<td>A timer was cancelled by hand, with any of the <code>$clear</code> functions or <code>$wipeTimers</code>.</td>
+<td>A timer was canceled manually. A wipe reports active timers only.</td>
 <td></td>
 </tr>
 <tr>
 <td><code>timerPause</code></td>
-<td>A timer was put on hold.</td>
+<td>A timer was paused.</td>
 <td></td>
 </tr>
 <tr>
 <td><code>timerResume</code></td>
-<td>A timer on hold was started again.</td>
+<td>A paused timer resumed.</td>
 <td></td>
 </tr>
 <tr>
 <td><code>timerRestore</code></td>
-<td>A stored timer was picked back up after a restart.</td>
-<td><code>overdueBy</code>, how late it was in ms.</td>
+<td>A stored timer was restored after a restart.</td>
+<td><code>overdueBy</code> (ms)</td>
 </tr>
 <tr>
 <td><code>timerDrop</code></td>
-<td>A stored timer was thrown away without running: too late, unreadable, or its code no longer compiles.</td>
-<td><code>dropReason</code>, and <code>overdueBy</code> when that was the reason.</td>
+<td>A stored timer was discarded without running, e.g. because it expired or failed to compile.</td>
+<td><code>dropReason</code>, <code>overdueBy</code> when expired</td>
 </tr>
 <tr>
 <td><code>timersReady</code></td>
-<td>Startup finished dealing with every stored timer.</td>
-<td><code>restored</code> and <code>dropped</code>.</td>
+<td>The initial scan and any replays completed. Skipped if storage setup fails or stored timers cannot be read.</td>
+<td><code>restored</code>, <code>dropped</code></td>
 </tr>
 <tr>
 <td><code>databaseConnect</code></td>
-<td>The storage opened, and timers will survive a restart.</td>
+<td>Storage is ready for writes.</td>
 <td></td>
 </tr>
 <tr>
 <td><code>databaseFail</code></td>
-<td>The storage could not be opened, and nothing will be persisted.</td>
-<td><code>failReason</code>.</td>
+<td>Storage setup or migration failed, or stored timers could not be read at startup.</td>
+<td><code>failReason</code></td>
 </tr>
 </tbody>
 </table>
-<p>Every event reads its timer with <code>$timerData</code>, under the same names <code>$getTimer</code> uses. See <a href="#properties">Properties</a>. A timer's own code reads itself the same way, which lets an interval log its own name.</p>
-<p>Whatever the event adds on top of its timer is read with <code>$eventData</code>, under the names in the last column:</p>
-<pre><code class="js"><span class="hl-6">$timerData</span><span class="hl-1">[</span><span class="hl-6">channelID</span><span class="hl-1">]       </span><span class="hl-3">// one property of the timer</span><br/><span class="hl-6">$timerData</span><span class="hl-1">                  </span><span class="hl-3">// all of them, as JSON</span><br/><br/><span class="hl-6">$eventData</span><span class="hl-1">[</span><span class="hl-6">dropReason</span><span class="hl-1">]      </span><span class="hl-3">// one thing the event added</span><br/><span class="hl-6">$eventData</span><span class="hl-1">                  </span><span class="hl-3">// all of them, as JSON</span>
+<h3 id="event-data" class="tsd-anchor-link">Event Data<a href="#event-data" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Read <a href="#properties">timer properties</a> with <code>$timerData</code> and event-specific values with <code>$eventData[property?]</code>. Omit the property to request the full JSON object. Database events and <code>timersReady</code> have no associated timer.</p>
+<pre><code class="js"><span class="hl-5">$timerData</span><span class="hl-1">[</span><span class="hl-5">channelID</span><span class="hl-1">]</span><br/><span class="hl-5">$timerData</span><br/><span class="hl-5">$eventData</span><span class="hl-1">[</span><span class="hl-5">dropReason</span><span class="hl-1">]</span><br/><span class="hl-5">$eventData</span>
 </code><button type="button">Copy</button></pre>
 
-<p>An event that <strong>changed</strong> a timer also carries what it looked like before, read with <code>$oldTimer</code> and <code>$newTimer</code> the way <code>$oldMessage</code> and <code>$newMessage</code> work in ForgeScript:</p>
-<pre><code class="js"><span class="hl-6">$oldTimer</span><span class="hl-1">[</span><span class="hl-6">fireAt</span><span class="hl-1">]    </span><span class="hl-3">// when it was due before this</span><br/><span class="hl-6">$newTimer</span><span class="hl-1">[</span><span class="hl-6">fireAt</span><span class="hl-1">]    </span><span class="hl-3">// when it is due now</span>
+<p>Compare snapshots with <code>$oldTimer[property]</code> and <code>$newTimer[property]</code> during <code>timerPause</code>, <code>timerResume</code> and regular interval and cron ticks. Startup replays and timeout executions have no <code>$oldTimer</code>.</p>
+<pre><code class="js"><span class="hl-5">$oldTimer</span><span class="hl-1">[</span><span class="hl-5">fireAt</span><span class="hl-1">]</span><br/><span class="hl-5">$newTimer</span><span class="hl-1">[</span><span class="hl-5">fireAt</span><span class="hl-1">]</span>
 </code><button type="button">Copy</button></pre>
 
-<p>An interval or cron tick carries both, as do <code>timerPause</code> and <code>timerResume</code>. Everything else carries only <code>$newTimer</code>.</p>
-<p><code>timersReady</code> does not fire when the storage could not be opened, and <code>databaseFail</code> fires in its place. Every boot gets exactly one of the two database events.</p>
-<h3 align="center">Sharding</h3><hr>
-<p>Run every shard in one process:</p>
-<pre><code class="js"><span class="hl-4">const</span><span class="hl-1"> </span><span class="hl-5">client</span><span class="hl-1"> = </span><span class="hl-4">new</span><span class="hl-1"> </span><span class="hl-0">ForgeClient</span><span class="hl-1">({</span><br/><span class="hl-1">    ...</span><span class="hl-6">options</span><span class="hl-1">, </span><span class="hl-3">// your other options</span><br/><span class="hl-1">    </span><span class="hl-6">shards:</span><span class="hl-1"> </span><span class="hl-2">&quot;auto&quot;</span><br/><span class="hl-1">})</span>
+<h2 id="sharding" class="tsd-anchor-link">Sharding<a href="#sharding" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>To run multiple shards in one process, add <code>shards: &quot;auto&quot;</code> to the <code>ForgeClient</code> options.</p>
+<p>With <code>ShardingManager</code>, use the same ForgeTimers build and shared storage across all processes. Restart all shards together when upgrading because the messages used to replace timers have changed.</p>
+<p>Each shard process runs <code>clientReady</code>. Schedule a shared named timer only on shard 0 to avoid duplicate registrations. Use an anonymous timer for independent work on each shard.</p>
+<pre><code class="js"><span class="hl-5">$onlyIf</span><span class="hl-1">[</span><span class="hl-5">$shardID</span><span class="hl-1">==</span><span class="hl-6">0</span><span class="hl-1">]</span><br/><span class="hl-5">$setInterval</span><span class="hl-1">[</span><span class="hl-5">$logger</span><span class="hl-1">[</span><span class="hl-5">Info</span><span class="hl-1">;</span><span class="hl-5">Hourly</span><span class="hl-1"> </span><span class="hl-5">check</span><span class="hl-1">];1</span><span class="hl-5">h</span><span class="hl-1">;</span><span class="hl-5">hourly</span><span class="hl-1">]</span>
 </code><button type="button">Copy</button></pre>
 
-<p><code>ShardingManager</code> starts a process per shard instead, and <code>clientReady</code> runs in each of them. Create a named timer there on shard 0 only:</p>
-<pre><code class="js"><span class="hl-6">$onlyIf</span><span class="hl-1">[</span><span class="hl-6">$shardID</span><span class="hl-1">==</span><span class="hl-7">0</span><span class="hl-1">]</span><br/><span class="hl-6">$setInterval</span><span class="hl-1">[...;1</span><span class="hl-6">h</span><span class="hl-1">;</span><span class="hl-6">hourly</span><span class="hl-1">]</span>
-</code><button type="button">Copy</button></pre>
-
-<p>A timer meant for every shard, such as one that changes the bot's status, should have no name.</p>
-<h3 align="center">Thanks</h3><hr>
-<p>Cron support here follows the trail <a href="https://github.com/Tape490/ForgeCron">ForgeCron</a> blazed for ForgeScript, with thanks to <a href="https://github.com/Tape490">Tape</a> for waving it on.</p>
+<p>The <a href="documents/sharding.html">sharding guide</a> explains which shard runs a timer, how functions control timers on other shards and what happens when a shard does not respond.</p>
+<hr>
+<h2 id="credits" class="tsd-anchor-link">Credits<a href="#credits" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Thanks to <a href="https://github.com/Tape490">Tape</a> for <a href="https://github.com/Tape490/ForgeCron">ForgeCron</a> and for supporting cron integration in ForgeTimers.</p>
+<h2 id="license" class="tsd-anchor-link">License<a href="#license" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>ForgeTimers is licensed under <a href="media/LICENSE">GPL-3.0-only</a>.</p>
 </div></div>
 <div class="col-sidebar">
 <div class="page-menu">
@@ -594,7 +646,37 @@ Only one of the two is used. Whichever you pick must be installed and listed in 
 <h3>On This Page</h3></summary>
 <div class="tsd-accordion-details"><a href="#forgetimers"><span>Forge<wbr/>Timers</span></a>
 <ul>
-<li><a href="#contents"><span>Contents</span></a></li></ul></div></details></div>
+<li><a href="#features"><span>Features</span></a></li>
+<li><a href="#contents"><span>Contents</span></a></li>
+<li><a href="#installation"><span>Installation</span></a></li>
+<li><a href="#setup"><span>Setup</span></a></li>
+<li><a href="#usage"><span>Usage</span></a></li>
+<li>
+<ul>
+<li><a href="#timeouts-and-intervals"><span>Timeouts and <wbr/>Intervals</span></a></li>
+<li><a href="#cron-jobs"><span>Cron <wbr/>Jobs</span></a></li></ul></li>
+<li><a href="#configuration"><span>Configuration</span></a></li>
+<li>
+<ul>
+<li><a href="#restoration"><span>Restoration</span></a></li>
+<li><a href="#per-timer-options"><span>Per-<wbr/>Timer <wbr/>Options</span></a></li></ul></li>
+<li><a href="#storage"><span>Storage</span></a></li>
+<li>
+<ul>
+<li><a href="#migration"><span>Migration</span></a></li></ul></li>
+<li><a href="#functions"><span>Functions</span></a></li>
+<li>
+<ul>
+<li><a href="#reading-timers"><span>Reading <wbr/>Timers</span></a></li>
+<li><a href="#managing-timers"><span>Managing <wbr/>Timers</span></a></li>
+<li><a href="#properties"><span>Properties</span></a></li></ul></li>
+<li><a href="#events"><span>Events</span></a></li>
+<li>
+<ul>
+<li><a href="#event-data"><span>Event <wbr/>Data</span></a></li></ul></li>
+<li><a href="#sharding"><span>Sharding</span></a></li>
+<li><a href="#credits"><span>Credits</span></a></li>
+<li><a href="#license"><span>License</span></a></li></ul></div></details></div>
 <div class="site-menu">
 <nav class="tsd-navigation"><a href="modules.html">forge.timers</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">

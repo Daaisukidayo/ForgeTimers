@@ -1,18 +1,18 @@
 import { ArgType, NativeFunction } from "@tryforge/forgescript"
-import { Database, ForgeTimers } from "../.."
+import { Database, ForgeTimers } from "../../structures"
 import { matches, readFilters } from "../../properties/timer"
 
 export default new NativeFunction({
     name: "$clearTimers",
     version: "2.0.0",
-    description: "Cancels and forgets every stored timer whose properties all match, returns how many",
+    description: "Clears matching stored timers, returns the number cleared",
     aliases: ["$stopTimers", "$deleteTimers"],
     unwrap: true,
     brackets: true,
     args: [
         {
             name: "filters",
-            description: "Property and value pairs, all of which have to match",
+            description: "The property and value pairs a timer must match",
             rest: true,
             required: true,
             type: ArgType.String,
@@ -26,11 +26,11 @@ export default new NativeFunction({
         const read = readFilters(this, filters)
         if (!read.ok) return read.error
 
-        const doomed = (await Database.getAll()).filter((timer) => matches(timer, read.pairs))
+        const matchingTimers = (await Database.getAll()).filter((timer) => matches(timer, read.pairs))
 
         let cleared = 0
-        for (const timer of doomed) {
-            const result = await extension.timersManager.stop(timer.kind, timer.name)
+        for (const timer of matchingTimers) {
+            const result = await ctx.client.timers.cancelMatchingTimer(timer.kind, timer.name, read.pairs)
             if (result.cleared || result.forgotten) cleared++
         }
 

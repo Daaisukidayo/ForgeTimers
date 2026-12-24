@@ -275,9 +275,9 @@ describe("what a timer keeps with it", () => {
         assert.ok(marks.includes("own:mine"), `it read ${marks}`)
     })
 
-    it("is there for an interval given no name, next to the tick it makes next", async () => {
-        // an unnamed interval is registered nowhere, a real one would outlive the test with nothing to stop it
-        const schedule = require("../functions/schedule") as { setLongInterval: unknown }
+    it("is there for an interval given no name, with the time left until its next tick", async () => {
+        // Anonymous intervals cannot be canceled by name during cleanup
+        const schedule = require("../functions/longTimers") as { setLongInterval: unknown }
         const real = schedule.setLongInterval
 
         let tick: () => unknown = () => assert.fail("the unnamed branch never ran")
@@ -343,7 +343,7 @@ describe("$pauseTimer and $resumeTimer", () => {
         assert.ok(await waitFor(() => marks.length > ticked, 3000), "it never ticked again")
     })
 
-    it("is the one way a script can tell a paused timer from a missing one", async () => {
+    it("lets a script tell a paused timer from a missing one", async () => {
         await run(harness, "$setTimeout[x;1h;n]")
         assert.equal(await run(harness, "$getTimer[timeout;n;paused]"), "false")
 
@@ -366,6 +366,19 @@ describe("$pauseTimer and $resumeTimer", () => {
     it("says no for a name nothing was scheduled under", async () => {
         assert.equal(await run(harness, "$pauseTimer[timeout;never]"), "false")
         assert.equal(await run(harness, "$resumeTimer[interval;never]"), "false")
+    })
+
+    it("controls a record an older build stored with fractional milliseconds", async () => {
+        const timer = new Timer({ name: "n", kind: TimerKind.interval, code: "x", duration: 0, channelID: "chan-1" })
+        timer.duration = 333333.33
+        await persist(timer, timer.timestamp + timer.duration)
+
+        for (const code of ["$pauseTimer[interval;n]", "$resumeTimer[interval;n]", "$extendTimer[interval;n;1m]"]) {
+            assert.equal(await run(harness, code), "true", code)
+        }
+        const row = await Database.get(TimerKind.interval, "n")
+        assert.equal(row!.duration, 333333)
+        assert.ok(Number.isInteger(row!.fireAt))
     })
 
     it("stays paused across a restart, and is not armed by it", async () => {
@@ -495,6 +508,13 @@ describe("$findTimer", () => {
         )
     })
 
+    it("finds a timer by text that was cut in the middle of an emoji", async () => {
+        await run(harness, "$setTimeout[x;1h;$cropText[Party 🎉;0;7]]")
+
+        const found = JSON.parse((await run(harness, "$findTimer[name;$cropText[Party 🎉;0;7]]")) as string)
+        assert.equal(found.length, 1)
+    })
+
     it("returns an empty list when nothing matches", async () => {
         await run(harness, "$setTimeout[x;1h;n]")
 
@@ -563,7 +583,7 @@ describe("$clearTimer", () => {
         assert.equal(await run(harness, "$timerExists[timeout;n]"), "true", "it took the wrong one")
     })
 
-    it("cancels a cron, which the kind-specific ones cannot be asked for generically", async () => {
+    it("cancels a cron too", async () => {
         await run(harness, "$setCron[x;0 9 * * *;daily]")
 
         assert.equal(await run(harness, "$clearTimer[cron;daily]"), "true")
@@ -626,6 +646,18 @@ describe("$timersCount", () => {
     it("is zero when nothing is stored", async () => {
         assert.equal(await run(harness, "$timersCount"), "0")
     })
+
+    it("does not load the timers it counts", async (t) => {
+        await run(harness, "$setTimeout[x;1h;a]")
+        const reads = [t.mock.method(Database, "getAll"), t.mock.method(Database, "getAllOf")]
+
+        assert.equal(await run(harness, "$timersCount"), "1")
+        assert.equal(await run(harness, "$timersCount[timeout]"), "1")
+        assert.deepEqual(
+            reads.map((read) => read.mock.callCount()),
+            [0, 0]
+        )
+    })
 })
 
 describe("a context a native cloned", () => {
@@ -661,7 +693,7 @@ describe("standing every timer down", () => {
 })
 
 describe("a stored timer whose code will not compile", () => {
-    // only something besides $setTimeout can store this, the outer command compiles first
+    // The outer command must compile before $setTimeout can store its code
     const broken = (name: string) =>
         persist(new Timer({ name, kind: TimerKind.timeout, code: "$if[", duration: 3_600_000 }), Date.now() + 3_600_000)
 

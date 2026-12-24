@@ -1,10 +1,10 @@
 import { ArgType, NativeFunction } from "@tryforge/forgescript"
-import { ForgeTimers, TimerKind } from "../.."
+import { TimerKind } from "../../structures"
 
 export default new NativeFunction({
     name: "$timerRunning",
     version: "2.0.0",
-    description: "Checks whether a timer is running right now, returns bool",
+    description: "Checks whether a timer is running right now",
     unwrap: true,
     brackets: true,
     args: [
@@ -25,8 +25,8 @@ export default new NativeFunction({
         },
     ],
     output: ArgType.Boolean,
-    execute(ctx, [kind, name]) {
-        const manager = ForgeTimers.of(ctx.client).timersManager
-        return this.success(manager.isLive(kind, name))
+    async execute(ctx, [kind, name]) {
+        const manager = ctx.client.timers
+        return this.success(await manager.isRunning(kind, name))
     },
 })

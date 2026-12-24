@@ -1,17 +1,27 @@
 import { Timer, TimerKind } from "../Timer";
 import { IDeleteResult, ITimerStore } from "./ITimerStore";
-/** The QuorielDB record type timers live under */
+/** QuorielDB record type for timers. */
 export declare const QUORIEL_TYPE = "timers";
-/** Keeps timers in QuorielDB's LMDB store, under its own record type */
+/** Stores timers under a dedicated record type in QuorielDB's LMDB database. */
 export declare class QuorielDBStore implements ITimerStore {
     private db;
+    private handle;
     init(): Promise<void>;
     destroy(): Promise<void>;
+    upgrade(): Promise<void>;
     get(kind: TimerKind, name: string): Promise<Timer | null>;
     getAll(): Promise<Timer[]>;
     getAllOf(kind: TimerKind): Promise<Timer[]>;
-    set(timer: Timer): Promise<void>;
-    delete(kind: TimerKind, name: string): Promise<IDeleteResult>;
+    count(kind?: TimerKind): Promise<number>;
+    set(timer: Timer, insertOnly?: boolean): Promise<void>;
+    delete(kind: TimerKind, name: string, expected?: Timer): Promise<IDeleteResult>;
+    restoreIfUnchanged(expected: Timer, previous: Timer): Promise<boolean>;
+    flush(): Promise<void>;
+    private copyStore;
+    hasCopy(id: string, pending?: boolean): Promise<boolean>;
+    beginCopy(id: string): Promise<void>;
+    recordCopy(id: string): Promise<void>;
+    forgetCopy(id: string): Promise<void>;
     wipe(): Promise<void>;
 }
 //# sourceMappingURL=QuorielDBStore.d.ts.map

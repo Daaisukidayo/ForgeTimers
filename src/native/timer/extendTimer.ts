@@ -1,10 +1,11 @@
+import { normalizeDelay } from "../../functions/longTimers"
 import { ArgType, ErrorType, NativeFunction } from "@tryforge/forgescript"
-import { ForgeTimers, TimerKind } from "../.."
+import { TimerKind } from "../../structures"
 
 export default new NativeFunction({
     name: "$extendTimer",
-    version: "2.0.0",
-    description: "Moves a stored timer's next run later, keeping its schedule, returns bool",
+    version: "2.1.0",
+    description: "Moves a stored timer's next run earlier or later, returns bool",
     unwrap: true,
     brackets: true,
     args: [
@@ -25,24 +26,26 @@ export default new NativeFunction({
         },
         {
             name: "time",
-            description: "How far to move its next run, negative to bring it closer, which a cron refuses",
+            description: "The time to shift the next run (negative only for timeouts and intervals)",
             rest: false,
             required: true,
-            // a Time arg takes a minus on plain ms only, never on -10m
+            // Signed delays require plain milliseconds because the Time argument rejects -10m
             type: ArgType.String,
         },
     ],
     output: ArgType.Boolean,
     async execute(ctx, [kind, name, time]) {
         const closer = /^-\d/.test(time)
-        const length = this["resolveTime"](ctx, this.fn.data.args![2], closer ? time.slice(1) : time, [])
+        const length = normalizeDelay(
+            this["resolveTime"](ctx, this.fn.data.args![2], closer ? time.slice(1) : time, [])
+        )
 
-        // blank reads as 0. an endless wait would never fire, and no database stores it
-        if (!time.trim() || length === undefined || !Number.isFinite(length)) {
+        // Blank input becomes zero and infinite delays cannot be stored
+        if (!time.trim() || length === undefined) {
             return this.error(ErrorType.InvalidArgType, time, "time", ArgType[ArgType.Time])
         }
 
         const delta = closer ? -length : length
-        return this.success(await ForgeTimers.of(ctx.client).timersManager.extend(kind, name, delta))
+        return this.success(await ctx.client.timers.extend(kind, name, delta))
     },
 })

@@ -1,0 +1,100 @@
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>migration | forge.timers</title><link rel="icon" href="https://github.com/Daaisukidayo.png"/><meta name="description" content="Documentation for forge.timers"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script><script async src="../assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">forge.timers</a>
+<div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
+<ul role="listbox" id="tsd-search-results"></ul>
+<div id="tsd-search-status" aria-live="polite" aria-atomic="true">
+<div>Preparing search index...</div></div></dialog><a href="#" class="tsd-widget menu" id="tsd-toolbar-menu-trigger" data-toggle="menu" aria-label="Menu"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-menu"></use></svg></a></div></header>
+<div class="container container-main">
+<div class="col-content">
+<div class="tsd-page-title">
+<ul class="tsd-breadcrumb" aria-label="Breadcrumb">
+<li><a href="" aria-current="page">migration</a></li></ul></div>
+<div class="tsd-panel tsd-typography"><h1 id="migration" class="tsd-anchor-link">Migration<a href="#migration" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h1>
+<p>This guide covers conflicts, failures and other special cases of moving timers between ForgeDB and QuorielDB. For the configuration, see <a href="../#migration">Migration</a> in the README.</p>
+<p>The old database, or source, is the one set in <code>migrateFrom</code>. The new database, or destination, is the one set in <code>storage</code>.</p>
+<ol>
+<li><a href="#conflicts">Conflicts</a></li>
+<li><a href="#failures">Failures</a></li>
+<li><a href="#other-writers">Other Writers</a></li>
+<li><a href="#keeping-the-originals">Keeping the Originals</a></li>
+<li><a href="#going-back">Going Back</a></li>
+<li><a href="#sharding">Sharding</a></li>
+<li><a href="#missing-source-extension">Missing Source Extension</a></li>
+<li><a href="#clearing-a-database">Clearing a Database</a></li>
+</ol>
+<h2 id="conflicts" class="tsd-anchor-link">Conflicts<a href="#conflicts" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Migration stops before the first write if the new database holds a different timer with the same kind and name. The log and <code>databaseFail</code> list these timers. Delete them from either database and restart the bot. To delete them from the new database, start the bot once without <code>migrateFrom</code> and use <code>$clearTimer</code>.</p>
+<p>If an older version of ForgeTimers has already completed the migration, remove <code>migrateFrom</code> instead.</p>
+<h2 id="failures" class="tsd-anchor-link">Failures<a href="#failures" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>If a timer cannot be copied or verified, ForgeTimers removes the new copies and leaves the old database unchanged. After a crash, a lost connection or a failed deletion, both databases can hold the same timers. Keep <code>migrateFrom</code> and restart the bot to finish the migration.</p>
+<p><code>databaseFail</code> reports the failure. Stored timers remain inactive and new timers run in memory for that session.</p>
+<h2 id="other-writers" class="tsd-anchor-link">Other Writers<a href="#other-writers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Stop other bots that use either database. Migration stops if timers in the old database change while they are being moved. It can also stop if another process migrates them at the same time.</p>
+<h2 id="keeping-the-originals" class="tsd-anchor-link">Keeping the Originals<a href="#keeping-the-originals" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>With <code>keepSource: true</code>, the old database keeps its timers and the new one records the copies it received. Unchanged originals are not copied again, even after their copies finish or <code>$wipeTimers</code> deletes those copies. Removing <code>keepSource</code> does not change this. Remove <code>migrateFrom</code> after copying.</p>
+<p>Older versions of ForgeTimers kept no such record. If one of them has already copied your timers, remove <code>migrateFrom</code> before you update. Otherwise, timers that have finished since then are copied and run once more.</p>
+<h2 id="going-back" class="tsd-anchor-link">Going Back<a href="#going-back" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Swap <code>storage</code> and <code>migrateFrom</code> to return to the previous database. If you used <code>keepSource</code>, that database still holds the originals, which would run again. <a href="#clearing-a-database">Clear it</a> first. Otherwise, migration stops and lists them. Nothing warns you if you change only <code>storage</code> or if an older version of ForgeTimers made the copies.</p>
+<h2 id="sharding" class="tsd-anchor-link">Sharding<a href="#sharding" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Shard 0 runs the migration. If a <code>ShardingManager</code> does not host shard 0, its lowest shard does. Other processes wait up to 60 seconds for its result and report failures without listing conflicts.</p>
+<p>Use the same storage and migration settings on every shard. If several managers share the databases, let one finish the migration before you start the others.</p>
+<h2 id="missing-source-extension" class="tsd-anchor-link">Missing Source Extension<a href="#missing-source-extension" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>If the destination opens but the source extension is absent from <code>extensions</code>, ForgeTimers logs an error and skips migration. It leaves the source untouched, emits <code>databaseConnect</code> and restores timers from the destination. New timers use the destination. Register both extensions and restart to retry migration.</p>
+<h2 id="clearing-a-database" class="tsd-anchor-link">Clearing a Database<a href="#clearing-a-database" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>To clear a database, stop the bot and delete its timers together with the record of copies. If the record remains, unchanged originals are not copied again.</p>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th>What to delete</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQLite</td>
+<td>The <code>timers.db</code> file</td>
+</tr>
+<tr>
+<td>MySQL, PostgreSQL</td>
+<td>All rows in the <code>timer</code> and <code>timer_copy</code> tables</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>The <code>mongo_timer</code> and <code>timer_copy</code> collections</td>
+</tr>
+<tr>
+<td>QuorielDB</td>
+<td>The <code>types/timers</code> and <code>types/timer_copies</code> folders under the configured <code>path</code></td>
+</tr>
+</tbody>
+</table>
+</div></div>
+<div class="col-sidebar">
+<div class="page-menu">
+<div class="tsd-navigation settings">
+<details class="tsd-accordion"><summary class="tsd-accordion-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
+<h3>Settings</h3></summary>
+<div class="tsd-accordion-details">
+<div class="tsd-filter-visibility"><span class="settings-label">Member Visibility</span>
+<ul id="tsd-filter-options">
+<li class="tsd-filter-item"><label class="tsd-filter-input"><input type="checkbox" id="tsd-filter-protected" name="protected"/><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect class="tsd-checkbox-background" width="30" height="30" x="1" y="1" rx="6" fill="none"></rect><path class="tsd-checkbox-checkmark" d="M8.35422 16.8214L13.2143 21.75L24.6458 10.25" stroke="none" stroke-width="3.5" stroke-linejoin="round" fill="none"></path></svg><span>Protected</span></label></li>
+<li class="tsd-filter-item"><label class="tsd-filter-input"><input type="checkbox" id="tsd-filter-inherited" name="inherited" checked/><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect class="tsd-checkbox-background" width="30" height="30" x="1" y="1" rx="6" fill="none"></rect><path class="tsd-checkbox-checkmark" d="M8.35422 16.8214L13.2143 21.75L24.6458 10.25" stroke="none" stroke-width="3.5" stroke-linejoin="round" fill="none"></path></svg><span>Inherited</span></label></li>
+<li class="tsd-filter-item"><label class="tsd-filter-input"><input type="checkbox" id="tsd-filter-external" name="external"/><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect class="tsd-checkbox-background" width="30" height="30" x="1" y="1" rx="6" fill="none"></rect><path class="tsd-checkbox-checkmark" d="M8.35422 16.8214L13.2143 21.75L24.6458 10.25" stroke="none" stroke-width="3.5" stroke-linejoin="round" fill="none"></path></svg><span>External</span></label></li></ul></div>
+<div class="tsd-theme-toggle"><label class="settings-label" for="tsd-theme">Theme</label><select id="tsd-theme"><option value="os">OS</option><option value="light">Light</option><option value="dark">Dark</option></select></div></div></details></div>
+<details open class="tsd-accordion tsd-page-navigation"><summary class="tsd-accordion-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
+<h3>On This Page</h3></summary>
+<div class="tsd-accordion-details"><a href="#migration"><span>Migration</span></a>
+<ul>
+<li><a href="#conflicts"><span>Conflicts</span></a></li>
+<li><a href="#failures"><span>Failures</span></a></li>
+<li><a href="#other-writers"><span>Other <wbr/>Writers</span></a></li>
+<li><a href="#keeping-the-originals"><span>Keeping the <wbr/>Originals</span></a></li>
+<li><a href="#going-back"><span>Going <wbr/>Back</span></a></li>
+<li><a href="#sharding"><span>Sharding</span></a></li>
+<li><a href="#missing-source-extension"><span>Missing <wbr/>Source <wbr/>Extension</span></a></li>
+<li><a href="#clearing-a-database"><span>Clearing a <wbr/>Database</span></a></li></ul></div></details></div>
+<div class="site-menu">
+<nav class="tsd-navigation"><a href="../modules.html">forge.timers</a>
+<ul class="tsd-small-nested-navigation" id="tsd-nav-container">
+<li>Loading...</li></ul></nav></div></div></div><footer></footer>
+<div class="overlay"></div></body></html>

@@ -1,5 +1,5 @@
 import { Compiler, IExtendedCompiledFunctionField, ILocalFunctionData } from "@tryforge/forgescript"
-import { Logger } from "../functions/logger"
+import { Logger } from "./@internal/Logger"
 
 export interface IPersistedLocalFunction {
     code: string
@@ -12,7 +12,7 @@ export interface IPersistedVars {
     localFunctions?: Record<string, IPersistedLocalFunction>
 }
 
-/** v0 was plain json. v1 tags dates, maps, sets, regexps and bigints, and drops per value instead of per key */
+/** Version 0 used plain JSON. Version 1 tags dates, maps, sets, regular expressions and big integers and skips individual unsupported values. */
 export const VARS_SCHEMA_VERSION = 1
 
 const TAG = "$forge"
@@ -35,54 +35,55 @@ type Encoded = { ok: true; value: unknown } | { ok: false }
 
 const FAILED: Encoded = { ok: false }
 
-/** Encodes a nested value, tracking where it sat for the dropped-variable log */
+/** Encodes a nested value and tracks its path for logging. */
 type Walk = (value: unknown, suffix: string) => Encoded
 
-/** Nothing nested to encode, for the codecs that hold a single value */
+/** Used by codecs with no nested values to encode. */
 const NO_WALK: Walk = () => FAILED
 
 interface ICodec {
     /**
-     * Recognises the values this codec owns
+     * Checks whether the codec supports this value.
      * @param value Value to test.
      */
-    test(value: unknown): boolean
+    supports(value: unknown): boolean
     /**
-     * What to store under the tag, or FAILED when the value cannot be held
+     * Returns the payload or FAILED if encoding fails.
      * @param value Value to encode.
-     * @param walk Encodes whatever the value holds.
+     * @param walk Encoder for nested values.
      */
-    encode(value: never, walk: Walk): Encoded
+    serialize(value: never, walk: Walk): Encoded
     /**
-     * Rebuilds the value from what was stored
-     * @param payload What the tag holds.
+     * Decodes the stored payload.
+     * @param payload Data associated with the type tag.
      */
-    decode(payload: unknown): unknown
+    deserialize(payload: unknown): unknown
 }
 
-/** Both halves of every tagged type in one entry. A new type is one more entry */
+/** Encoders and decoders indexed by type tag. */
 const CODECS: Record<string, ICodec> = {
     bigint: {
-        test: (value) => typeof value === "bigint",
-        encode: (value: bigint) => ({ ok: true, value: value.toString() }),
-        decode: (payload) => BigInt(payload as string),
+        supports: (value) => typeof value === "bigint",
+        serialize: (value: bigint) => ({ ok: true, value: value.toString() }),
+        deserialize: (payload) => BigInt(payload as string),
     },
     date: {
-        test: (value) => value instanceof Date,
-        encode: (value: Date) => (Number.isFinite(value.getTime()) ? { ok: true, value: value.toISOString() } : FAILED),
-        decode: (payload) => new Date(payload as string),
+        supports: (value) => value instanceof Date,
+        serialize: (value: Date) =>
+            Number.isFinite(value.getTime()) ? { ok: true, value: value.toISOString() } : FAILED,
+        deserialize: (payload) => new Date(payload as string),
     },
     regexp: {
-        test: (value) => value instanceof RegExp,
-        encode: (value: RegExp) => ({ ok: true, value: { source: value.source, flags: value.flags } }),
-        decode: (payload) => {
+        supports: (value) => value instanceof RegExp,
+        serialize: (value: RegExp) => ({ ok: true, value: { source: value.source, flags: value.flags } }),
+        deserialize: (payload) => {
             const { source, flags } = payload as { source: string; flags: string }
             return new RegExp(source, flags)
         },
     },
     map: {
-        test: (value) => value instanceof Map,
-        encode: (value: Map<unknown, unknown>, walk) => {
+        supports: (value) => value instanceof Map,
+        serialize: (value: Map<unknown, unknown>, walk) => {
             const entries: unknown[] = []
 
             for (const [key, item] of value) {
@@ -93,12 +94,12 @@ const CODECS: Record<string, ICodec> = {
 
             return { ok: true, value: entries }
         },
-        decode: (payload) =>
+        deserialize: (payload) =>
             new Map((payload as [unknown, unknown][]).map(([key, item]) => [decode(key), decode(item)])),
     },
     set: {
-        test: (value) => value instanceof Set,
-        encode: (value: Set<unknown>, walk) => {
+        supports: (value) => value instanceof Set,
+        serialize: (value: Set<unknown>, walk) => {
             const items: unknown[] = []
 
             for (const item of value) {
@@ -108,27 +109,27 @@ const CODECS: Record<string, ICodec> = {
 
             return { ok: true, value: items }
         },
-        decode: (payload) => new Set((payload as unknown[]).map(decode)),
+        deserialize: (payload) => new Set((payload as unknown[]).map(decode)),
     },
 }
 
 /**
- * Runs one codec and wraps the result in its envelope.
+ * Encodes a value and wraps it in its tagged representation.
  * @param tag Codec to run.
  * @param value Value to encode.
- * @param walk Encodes whatever the value holds.
+ * @param walk Encoder for nested values.
  */
 function applyCodec(tag: string, value: unknown, walk: Walk): Encoded {
-    const payload = CODECS[tag].encode(value as never, walk)
+    const payload = CODECS[tag].serialize(value as never, walk)
     return payload.ok ? { ok: true, value: { [TAG]: tag, value: payload.value } } : FAILED
 }
 
 /**
- * Rewrites a value into something JSON holds without losing its type.
+ * Converts a value to JSON-compatible data while preserving its type.
  * @param value Value to encode.
  * @param seen Objects on the current path, to break cycles.
- * @param path Where the value sits, for the log.
- * @param dropped Collects what could not be kept.
+ * @param path Variable path used in log messages.
+ * @param dropped Tracks unsupported values.
  */
 function encode(value: unknown, seen: WeakSet<object>, path: string, dropped: string[]): Encoded {
     if (value === null) return { ok: true, value: null }
@@ -158,11 +159,11 @@ function encode(value: unknown, seen: WeakSet<object>, path: string, dropped: st
     seen.add(obj)
 
     try {
-        const tag = Object.keys(CODECS).find((name) => CODECS[name].test(obj))
+        const tag = Object.keys(CODECS).find((name) => CODECS[name].supports(obj))
         if (tag) return applyCodec(tag, obj, (item, suffix) => encode(item, seen, `${path}${suffix}`, dropped))
 
         if (Array.isArray(obj)) {
-            // null instead of dropping, otherwise every index after it shifts
+            // Use null to preserve subsequent array indices
             return {
                 ok: true,
                 value: obj.map((item, index) => {
@@ -183,7 +184,7 @@ function encode(value: unknown, seen: WeakSet<object>, path: string, dropped: st
             if (encoded.ok) out[key] = encoded.value
         }
 
-        // a user object with our tag key would read back as an envelope, wrap it
+        // Escape objects whose keys could be mistaken for type tags
         return { ok: true, value: isTagged(obj) ? { [TAG]: "raw", value: out } : out }
     } finally {
         seen.delete(obj)
@@ -204,11 +205,11 @@ function decode(value: unknown): unknown {
 
     const inner = obj.value
 
-    // the payload's tag key is user data
+    // The payload's tag key is user data
     if (obj[TAG] === "raw") return decodeEntries(inner as Record<string, unknown>)
 
-    // an unknown tag was written by a build that knows more than this one
-    return CODECS[obj[TAG]]?.decode(inner)
+    // An unknown tag may belong to a newer schema
+    return CODECS[obj[TAG]]?.deserialize(inner)
 }
 
 const decodeEntries = (obj: Record<string, unknown>) =>
@@ -230,11 +231,11 @@ function encodeRecord(source: Record<string, unknown>) {
 }
 
 /**
- * Writes a timer's variables down for a restart to hand back.
- * Plain JSON travels, and the tagged dates, maps, sets, regexps and bigints `$js` or an extension may leave.
- * Functions, class instances and discord structures can't survive a restart. They get dropped and named in the log.
- * @param runtime Variables to write down.
- * @param label What to call the timer in that log.
+ * Serializes timer variables for restoration after a restart.
+ * Preserves JSON values, dates, maps, sets, regular expressions and big integers.
+ * Logs and skips unsupported values, including functions, custom class instances and Discord objects.
+ * @param runtime Variables to serialize.
+ * @param label Prefix for log messages, such as the name of the scheduling function.
  */
 export function snapshotVars(
     runtime: {
@@ -273,7 +274,7 @@ export function snapshotVars(
  */
 export function restoreVars(source: Record<string, unknown> | undefined, version: number) {
     if (!source) return {}
-    // v0 predates the envelope, it's already plain json
+    // Version 0 stores plain JSON without type tags
     if (version < 1) return { ...source }
 
     const out: Record<string, unknown> = {}
@@ -286,10 +287,10 @@ export function restoreVars(source: Record<string, unknown> | undefined, version
 }
 
 /**
- * Rebuilds `localFunctions` by recompiling each stored code. One that won't compile is dropped.
+ * Restores `localFunctions` by recompiling the stored code and skipping functions that fail to compile.
  * @param stored Local functions as stored.
  * @param path Command path to compile against.
- * @param label What to call the timer in the log.
+ * @param label Timer identifier for log messages.
  */
 export function rehydrateLocalFunctions(
     stored: Record<string, IPersistedLocalFunction> | undefined,
@@ -303,7 +304,7 @@ export function rehydrateLocalFunctions(
         try {
             const compiled = Compiler.compile(data.code, path)
             out[fnName] = {
-                args: data.args,
+                args: data.args.slice(),
                 code: {
                     value: compiled.code,
                     rawValue: data.code,

@@ -11,14 +11,14 @@
 <li><a href="" aria-current="page">IIntervalConfig</a></li></ul>
 <h1>Interface IIntervalConfig</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">IIntervalConfig</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#maxoverdue">maxOverdue</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#persist">persist</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#restoredtickslimit">restoredTicksLimit</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div>
-<section class="tsd-panel tsd-hierarchy" data-refl="1033">
+<section class="tsd-panel tsd-hierarchy" data-refl="474">
 <h4>Hierarchy (<a href="../hierarchy.html#IIntervalConfig">View Summary</a>)</h4>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><a href="IBaseTimerConfig.html" class="tsd-signature-type tsd-kind-interface">IBaseTimerConfig</a>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-hierarchy-target">IIntervalConfig</span></li></ul></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L58" class="external" target="_blank">src/types.ts:58</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L60" class="external" target="_blank">src/types.ts:60</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -36,29 +36,29 @@
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="maxoverdue"><code class="tsd-tag">Optional</code><span>max<wbr/>Overdue</span><a href="#maxoverdue" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">maxOverdue</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
-<div class="tsd-comment tsd-typography"><p>How late in ms a timer may be when the app comes back. Omitted, 0 or negative is no limit.
-Past it a timeout is discarded.
-An interval skips the stale tick and carries on from now, a cron from its next occurrence.</p>
+<div class="tsd-comment tsd-typography"><p>Maximum delay in milliseconds allowed during restoration. Omit or set to zero or less for no limit.
+Timeouts beyond this limit are discarded.
+Intervals and crons skip the entire backlog. Intervals restart from now and crons resume at the next match.</p>
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="IBaseTimerConfig.html">IBaseTimerConfig</a>.<a href="IBaseTimerConfig.html#maxoverdue">maxOverdue</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L50" class="external" target="_blank">src/types.ts:50</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L52" class="external" target="_blank">src/types.ts:52</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="persist"><code class="tsd-tag">Optional</code><span>persist</span><a href="#persist" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">persist</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
 <div class="tsd-comment tsd-typography"><p>Whether persisted timers of this kind are re-armed on startup.
-With <code>false</code> they're dropped instead. Defaults to <code>true</code>.</p>
+Defaults to <code>true</code>. Setting this to <code>false</code> discards stored timers of this kind on startup.</p>
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="IBaseTimerConfig.html">IBaseTimerConfig</a>.<a href="IBaseTimerConfig.html#persist">persist</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L43" class="external" target="_blank">src/types.ts:43</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L45" class="external" target="_blank">src/types.ts:45</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="restoredtickslimit"><code class="tsd-tag">Optional</code><span>restored<wbr/>Ticks<wbr/>Limit</span><a href="#restoredtickslimit" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">restoredTicksLimit</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
-<div class="tsd-comment tsd-typography"><p>Missed ticks to run on startup. At most <code>n</code>, all at <code>Infinity</code>, none at <code>0</code> (default) or below.</p>
+<div class="tsd-comment tsd-typography"><p>Maximum missed ticks to replay at startup. Infinity replays all ticks. Zero (default) or less disables replay.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L60" class="external" target="_blank">src/types.ts:60</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L62" class="external" target="_blank">src/types.ts:62</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

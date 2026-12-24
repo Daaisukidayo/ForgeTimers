@@ -1,11 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+const longTimers_1 = require("../../functions/longTimers");
 const forgescript_1 = require("@tryforge/forgescript");
-const __1 = require("../..");
+const structures_1 = require("../../structures");
 exports.default = new forgescript_1.NativeFunction({
     name: "$extendTimer",
-    version: "2.0.0",
-    description: "Moves a stored timer's next run later, keeping its schedule, returns bool",
+    version: "2.1.0",
+    description: "Moves a stored timer's next run earlier or later, returns bool",
     unwrap: true,
     brackets: true,
     args: [
@@ -15,7 +16,7 @@ exports.default = new forgescript_1.NativeFunction({
             rest: false,
             required: true,
             type: forgescript_1.ArgType.Enum,
-            enum: __1.TimerKind,
+            enum: structures_1.TimerKind,
         },
         {
             name: "name",
@@ -26,23 +27,23 @@ exports.default = new forgescript_1.NativeFunction({
         },
         {
             name: "time",
-            description: "How far to move its next run, negative to bring it closer, which a cron refuses",
+            description: "The time to shift the next run (negative only for timeouts and intervals)",
             rest: false,
             required: true,
-            // a Time arg takes a minus on plain ms only, never on -10m
+            // Signed delays require plain milliseconds because the Time argument rejects -10m
             type: forgescript_1.ArgType.String,
         },
     ],
     output: forgescript_1.ArgType.Boolean,
     async execute(ctx, [kind, name, time]) {
         const closer = /^-\d/.test(time);
-        const length = this["resolveTime"](ctx, this.fn.data.args[2], closer ? time.slice(1) : time, []);
-        // blank reads as 0. an endless wait would never fire, and no database stores it
-        if (!time.trim() || length === undefined || !Number.isFinite(length)) {
+        const length = (0, longTimers_1.normalizeDelay)(this["resolveTime"](ctx, this.fn.data.args[2], closer ? time.slice(1) : time, []));
+        // Blank input becomes zero and infinite delays cannot be stored
+        if (!time.trim() || length === undefined) {
             return this.error(forgescript_1.ErrorType.InvalidArgType, time, "time", forgescript_1.ArgType[forgescript_1.ArgType.Time]);
         }
         const delta = closer ? -length : length;
-        return this.success(await __1.ForgeTimers.of(ctx.client).timersManager.extend(kind, name, delta));
+        return this.success(await ctx.client.timers.extend(kind, name, delta));
     },
 });
 //# sourceMappingURL=extendTimer.js.map

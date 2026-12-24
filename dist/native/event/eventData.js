@@ -12,7 +12,7 @@ exports.default = new forgescript_1.NativeFunction({
     args: [
         {
             name: "property",
-            description: "The property to return, or every one of them as JSON",
+            description: "The property to return, leave empty to return all properties as JSON",
             rest: false,
             type: forgescript_1.ArgType.Enum,
             enum: event_1.TimerEventProperty,

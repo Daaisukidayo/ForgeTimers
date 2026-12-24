@@ -8,14 +8,14 @@ export interface IPersistedVars {
     environment?: Record<string, unknown>;
     localFunctions?: Record<string, IPersistedLocalFunction>;
 }
-/** v0 was plain json. v1 tags dates, maps, sets, regexps and bigints, and drops per value instead of per key */
+/** Version 0 used plain JSON. Version 1 tags dates, maps, sets, regular expressions and big integers and skips individual unsupported values. */
 export declare const VARS_SCHEMA_VERSION = 1;
 /**
- * Writes a timer's variables down for a restart to hand back.
- * Plain JSON travels, and the tagged dates, maps, sets, regexps and bigints `$js` or an extension may leave.
- * Functions, class instances and discord structures can't survive a restart. They get dropped and named in the log.
- * @param runtime Variables to write down.
- * @param label What to call the timer in that log.
+ * Serializes timer variables for restoration after a restart.
+ * Preserves JSON values, dates, maps, sets, regular expressions and big integers.
+ * Logs and skips unsupported values, including functions, custom class instances and Discord objects.
+ * @param runtime Variables to serialize.
+ * @param label Prefix for log messages, such as the name of the scheduling function.
  */
 export declare function snapshotVars(runtime: {
     keywords?: Record<string, unknown>;
@@ -29,10 +29,10 @@ export declare function snapshotVars(runtime: {
  */
 export declare function restoreVars(source: Record<string, unknown> | undefined, version: number): Record<string, unknown>;
 /**
- * Rebuilds `localFunctions` by recompiling each stored code. One that won't compile is dropped.
+ * Restores `localFunctions` by recompiling the stored code and skipping functions that fail to compile.
  * @param stored Local functions as stored.
  * @param path Command path to compile against.
- * @param label What to call the timer in the log.
+ * @param label Timer identifier for log messages.
  */
 export declare function rehydrateLocalFunctions(stored: Record<string, IPersistedLocalFunction> | undefined, path: string | null | undefined, label: string): Record<string, ILocalFunctionData>;
 //# sourceMappingURL=PersistedVars.d.ts.map

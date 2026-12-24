@@ -29,34 +29,34 @@ export type IFilterResult = {
     error: Return;
 };
 /**
- * Objects go back as JSON, plain text would flatten them to [object Object].
+ * Serializes objects as JSON to avoid returning `[object Object]`.
  * @param value Value to check.
  */
 export declare function isStructured(value: unknown): value is object;
 /**
- * Answers with one property, JSON for objects and plain text for the rest.
- * @param fn The native answering.
+ * Returns a timer property as JSON for objects or plain text for other values.
+ * @param fn Native function returning the property.
  * @param timer Timer to read.
- * @param property Property to answer with.
+ * @param property Property to return.
  */
 export declare function answer(fn: Pick<CompiledFunction, "success" | "successJSON">, timer: Timer, property: TimerProperty): Return<import("@tryforge/forgescript").ReturnType.Success>;
 /**
- * A property as text, the form every filter compares against.
+ * Converts a timer property to text for filter comparisons.
  * @param timer Timer to read.
  * @param property Property to read.
  */
 export declare function textOf(timer: Timer, property: TimerProperty): string;
 /**
- * Reads flat property and value pairs.
- * @param fn The native reading them.
- * @param filters Arguments as given, each property followed by the value it must read as.
- * @returns The pairs, or the error they could not be read with.
+ * Parses alternating property names and filter values.
+ * @param fn Native function processing the filters.
+ * @param filters Property names followed by their expected values.
+ * @returns Parsed pairs or a validation error.
  */
 export declare function readFilters(fn: Pick<CompiledFunction, "error" | "data">, filters: string[]): IFilterResult;
 /**
  * Whether a timer matches every pair.
  * @param timer Timer to check.
- * @param pairs All of them have to match.
+ * @param pairs Required property values.
  */
 export declare function matches(timer: Timer, pairs: ITimerFilter[]): boolean;
 export declare function readProperties(timer: Timer): Record<string, unknown>;

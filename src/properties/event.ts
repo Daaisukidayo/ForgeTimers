@@ -1,22 +1,22 @@
 /**
- * What an event carries besides its timer.
+ * Additional properties available through `$eventData`.
  */
 export enum TimerEventProperty {
-    /** Why a timer was thrown away without running */
+    /** Reason the timer was discarded without running. */
     dropReason = "dropReason",
 
-    /** Why the storage could not be opened */
+    /** Reason storage setup or migration failed. */
     failReason = "failReason",
 
-    /** The error a timer's code stopped on */
+    /** Error that stopped timer execution. */
     errorMessage = "errorMessage",
 
-    /** How late a timer was when startup reached it, in ms */
+    /** Milliseconds past the deadline at restoration. */
     overdueBy = "overdueBy",
 
-    /** How many stored timers startup picked back up */
+    /** Number of timers restored at startup. */
     restored = "restored",
 
-    /** How many it threw away instead */
+    /** Number of timers discarded at startup. */
     dropped = "dropped",
 }

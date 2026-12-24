@@ -1,24 +1,24 @@
 import { ForgeClient, ForgeExtension, LogPriority, FunctionManager } from "@tryforge/forgescript"
 import { config } from "dotenv"
-import { Events } from "discord.js"
+import { Events, TextChannel } from "discord.js"
 import { ForgeTimers } from "../../index"
 import { TimerEvent } from "../../types"
 import { TimerStorage } from "../../structures"
 import { join } from "node:path"
 import { ForgeDB } from "@tryforge/forge.db"
-import { CHANNEL, eventCode, EVENT_MESSAGE_CODE, readPlan, runSmoke, SEED_CODE, VERIFY_CODE } from "./smoke"
-config()
+import { CHANNEL, eventCode, EVENT_MESSAGE_CODE, MESSAGE, readPlan, runSmoke, SEED_CODE, VERIFY_CODE } from "./smoke"
+config({ quiet: true })
 
-/** Set by the restart check. Without it this file is just the playground. */
+/** Enables restart checks in the interactive test client. */
 const smoke = process.env.SMOKE === "1"
 
-/** Backend to boot against. The playground stays on ForgeDB. */
-const storage = (process.env.SMOKE_STORAGE as TimerStorage) ?? "forgedb"
+/** Storage backend for this run. Interactive sessions use ForgeDB. */
+const storage = smoke ? ((process.env.SMOKE_STORAGE as TimerStorage) ?? "forgedb") : "forgedb"
 
-/** Set when this boot moves the timers over. */
-const migrateFrom = process.env.SMOKE_MIGRATE_FROM as TimerStorage | undefined
+/** Source backend for a migration on this startup. */
+const migrateFrom = smoke ? (process.env.SMOKE_MIGRATE_FROM as TimerStorage) || undefined : undefined
 
-/** Events the restart check watches. Off in the playground, like a bot by default. */
+/** Events enabled only during restart checks. */
 const WATCHED = [TimerEvent.timerStart, TimerEvent.timerFire, TimerEvent.timerRestore]
 
 const timer = new ForgeTimers({
@@ -29,7 +29,7 @@ const timer = new ForgeTimers({
         // maxOverdue: 5_000
     },
     intervalConfig: {
-        // replayed ticks would blur what the check measures
+        // Restart checks count live ticks only, so they skip replays
         restoredTicksLimit: smoke ? 0 : Infinity,
         // maxOverdue: 30_000
     },
@@ -43,7 +43,7 @@ function quorielDB(): ForgeExtension {
 const databaseFor = (which: TimerStorage) =>
     which === "quorieldb" ? quorielDB() : new ForgeDB({ type: "better-sqlite3" })
 
-// the old backend has to be loaded too, else its store can't be read
+// Migration requires the source extension to read existing records
 const databases =
     migrateFrom && migrateFrom !== storage ? [databaseFor(storage), databaseFor(migrateFrom)] : [databaseFor(storage)]
 
@@ -67,25 +67,26 @@ client.commands.add({
     `,
 })
 
-client.commands.add({
-    name: "eval",
-    aliases: ["e"],
-    type: Events.MessageCreate,
-    code: `
+if (!smoke) {
+    client.commands.add({
+        name: "eval",
+        aliases: ["e"],
+        type: Events.MessageCreate,
+        code: `
     $let[text;$eval[$message;false]]
     $if[$charCount[$get[text]]>1950;$attachment[$get[text];result.json;true];$codeBlock[$get[text];JSON]]
     `,
-})
+    })
 
-client.commands.add({
-    name: "js",
-    type: Events.MessageCreate,
-    code: `
+    client.commands.add({
+        name: "js",
+        type: Events.MessageCreate,
+        code: `
         $let[text;$replace[$djsEval[$message];<ref *1> ;;1]]
         $if[$charCount[$get[text]]>1950;$attachment[$get[text];result.json;true];$codeBlock[$get[text];JSON]]
     `,
-})
-
+    })
+}
 FunctionManager.load(join(__dirname, "custom"))
 
 if (smoke) {
@@ -98,8 +99,17 @@ if (smoke) {
 
     for (const event of WATCHED) timer.commands.add({ type: event, code: eventCode(event) })
 
-    // one message from an event command proves they reach discord
-    if (CHANNEL) timer.commands.add({ type: TimerEvent.timerFire, code: EVENT_MESSAGE_CODE })
+    timer.commands.add({ type: TimerEvent.timerFire, code: EVENT_MESSAGE_CODE })
+
+    // $sendMessage finds the channel in the cache and needs a real channel class
+    client.channels.cache.set(
+        CHANNEL,
+        Object.assign(Object.create(TextChannel.prototype), {
+            id: CHANNEL,
+            messages: {},
+            send: async () => ({ id: MESSAGE }),
+        })
+    )
 
     client.once(Events.ClientReady, () => void runSmoke(plan))
 }

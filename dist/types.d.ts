@@ -5,117 +5,123 @@ export interface IForgeTimersOptions {
     intervalConfig?: IIntervalConfig;
     cronConfig?: ICronConfig;
     /**
-     * Deletes timers of guilds this process can't see on startup. Off by default.
-     * Usually that's an outage or a sibling shard, only safe unsharded.
+     * Deletes timers for guilds unavailable to this process at startup. Disabled by default.
+     * Use only without sharding. A guild may be temporarily unavailable or assigned to another shard.
      */
     pruneUnknownGuilds?: boolean;
     /**
-     * Which extension keeps the timers, `"forgedb"` by default or `"quorieldb"`.
+     * Storage backend, either `"forgedb"` (default) or `"quorieldb"`.
      */
     storage?: TimerStorage;
     /**
-     * Moves stored timers from this backend into {@link storage} on startup, once.
-     * Both extensions have to be loaded for that boot. Names taken in the target stay where they are.
+     * Moves stored timers from this backend into {@link storage} on each startup while configured.
+     * If the source extension is missing, startup skips migration and uses the destination.
+     * A different timer with the same kind and name blocks migration. If copying fails, the new copies are removed.
      */
     migrateFrom?: TimerStorage;
     /**
-     * Copies on migration instead of moving.
-     * The source keeps its timers and the migration reruns every boot until `migrateFrom` goes.
+     * Preserves source records during migration.
+     * The destination records each copy, so later starts skip unchanged originals.
+     * Migrating back is blocked while the source still holds them.
      */
     keepSource?: boolean;
     /**
-     * Which timer events to listen to.
+     * Timer events to listen for.
      */
     events?: TimerEventName[];
 }
 export interface IBaseTimerConfig {
     /**
      * Whether persisted timers of this kind are re-armed on startup.
-     * With `false` they're dropped instead. Defaults to `true`.
+     * Defaults to `true`. Setting this to `false` discards stored timers of this kind on startup.
      */
     persist?: boolean;
     /**
-     * How late in ms a timer may be when the app comes back. Omitted, 0 or negative is no limit.
-     * Past it a timeout is discarded.
-     * An interval skips the stale tick and carries on from now, a cron from its next occurrence.
+     * Maximum delay in milliseconds allowed during restoration. Omit or set to zero or less for no limit.
+     * Timeouts beyond this limit are discarded.
+     * Intervals and crons skip the entire backlog. Intervals restart from now and crons resume at the next match.
      */
     maxOverdue?: number;
 }
 export type ITimeoutConfig = IBaseTimerConfig;
-/** A cron replays what it slept through the same way an interval does */
+/** Cron and interval timers support the same replay limits. */
 export type ICronConfig = IIntervalConfig;
 export interface IIntervalConfig extends IBaseTimerConfig {
-    /** Missed ticks to run on startup. At most `n`, all at `Infinity`, none at `0` (default) or below. */
+    /** Maximum missed ticks to replay at startup. Infinity replays all ticks. Zero (default) or less disables replay. */
     restoredTicksLimit?: number;
 }
 /**
- * The same options a kind's config carries.
+ * Per-timer overrides for the options configured by kind.
  */
 export type ITimerOverrides = IIntervalConfig;
-export type IStoredOverrides = Omit<ITimerOverrides, "restoredTicksLimit"> & {
+export type IStoredOverrides = Omit<ITimerOverrides, "restoredTicksLimit" | "maxOverdue"> & {
+    maxOverdue?: number | "Infinity";
     restoredTicksLimit?: number | "Infinity";
 };
 export declare enum TimerEvent {
-    /** A timer was scheduled */
+    /** A timer was scheduled. */
     timerStart = "timerStart",
-    /** A timer's code ran. A timeout going off, an interval ticking or a cron coming round */
+    /** A timeout, interval or cron executed its code. */
     timerFire = "timerFire",
-    /** A timer's code stopped on an error, with `$eventData[errorMessage]` saying what it was */
+    /** An error stopped execution. Read the message with `$eventData[errorMessage]`. */
     timerError = "timerError",
-    /** A timer was cancelled by hand */
+    /** A timer was canceled manually. */
     timerCancel = "timerCancel",
-    /** A timer was put on hold, keeping its record and what was left of its wait */
+    /** A timer was paused with its remaining delay preserved. */
     timerPause = "timerPause",
-    /** A timer on hold was started again, from where its wait was left */
+    /** A paused timer resumed. */
     timerResume = "timerResume",
-    /** A stored timer was picked back up after a restart, with `$eventData[overdueBy]` saying how late */
+    /** A stored timer was restored at startup. Read its delay with `$eventData[overdueBy]`. */
     timerRestore = "timerRestore",
-    /** A stored timer was thrown away without running, with `$eventData[dropReason]` saying why */
+    /** A stored timer was discarded without running. Read the reason with `$eventData[dropReason]`. */
     timerDrop = "timerDrop",
     /**
-     * Startup finished dealing with every stored timer, counted by `$eventData[restored]` and `$eventData[dropped]`.
-     * Does not fire at all if the storage could not be opened.
+     * Restoration completed. Read the counts with `$eventData[restored]` and `$eventData[dropped]`.
+     * Requires successful storage setup and an initial read.
      */
     timersReady = "timersReady",
-    /** The timer storage opened, and timers will be kept across restarts */
+    /** Timer storage is ready for writes. */
     databaseConnect = "databaseConnect",
-    /** The storage could not be opened, with `$eventData[failReason]` saying why. Nothing is persisted */
+    /**
+     * Storage setup or migration failed, so new timers run in memory for this boot.
+     * Also emitted if stored timers cannot be read at startup. They stay inactive until the next restart.
+     */
     databaseFail = "databaseFail"
 }
 export type TimerEventName = `${TimerEvent}`;
 /**
- * What an event hands its listener.
+ * Data passed to a timer event listener.
  */
 export interface ITimerEventPayload {
     /**
-     * The timer it is about, read with `$timerData`. Absent when the event is about the boot.
+     * Timer available through `$timerData`. Startup events have no associated timer.
      */
     timer?: Timer;
     /**
-     * The timer as it was before this event changed it, read with `$oldTimer`.
+     * Timer snapshot before the change, available through `$oldTimer`.
      */
     previous?: Timer;
     /**
-     * What the event adds on top of that timer.
+     * Additional event properties.
      */
     event?: ITimerEventData;
 }
 export type ITimerEvents = Record<TimerEventName, [payload: ITimerEventPayload]>;
 /**
- * What an event carries besides its timer.
+ * Additional properties available through `$eventData`.
  */
 export interface ITimerEventData {
-    /** Why a timer was thrown away without running. */
+    /** Reason the timer was discarded without running. */
     dropReason?: string;
-    /** Why the storage could not be opened. */
+    /** Why storage setup, migration or the startup read failed. */
     failReason?: string;
-    /** The error a timer's code stopped on. */
+    /** Error that stopped timer execution. */
     errorMessage?: string;
-    /** How late a timer was when startup reached it, in ms. */
+    /** Milliseconds past the deadline at restoration. */
     overdueBy?: number;
-    /** How many stored timers startup picked back up. */
+    /** Number of timers restored at startup. */
     restored?: number;
-    /** How many it threw away instead. */
+    /** Number of timers discarded at startup. */
     dropped?: number;
 }
 //# sourceMappingURL=types.d.ts.map

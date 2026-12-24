@@ -3,6 +3,13 @@ import { describe, it } from "node:test"
 import { Database, GapKind, marks, persist, run, TestHarness, Timer, TimerKind, useHarness } from "./support/harness"
 import { IIntervalConfig, IStoredOverrides, ITimeoutConfig } from "../types"
 
+import { overridesOf, readOverrides } from "../functions/overrides"
+
+it("preserves unlimited overdue time across JSON storage", () => {
+    const serialized = JSON.stringify(overridesOf({ maxOverdue: Infinity }))
+    assert.equal(readOverrides(JSON.parse(serialized)).maxOverdue, Infinity)
+})
+
 let harness: TestHarness
 
 useHarness((booted) => (harness = booted))
@@ -117,7 +124,7 @@ describe("which config wins on restore", () => {
     })
 
     it("prefers the timer's own maxOverdue over the extension's", async () => {
-        // the config would have kept this one, its own limit throws it away
+        // The per-timer limit expires this timeout before the default limit
         configure({ maxOverdue: 3_600_000 }, {})
         await stored(TimerKind.timeout, 3_600_000, -60_000, { maxOverdue: 1000 })
         await harness.ready()
@@ -127,7 +134,7 @@ describe("which config wins on restore", () => {
     })
 
     it("prefers the timer's own maxOverdue on an interval, which skips the tick instead of dropping it", async () => {
-        // the config would have replayed the missed ticks, its own limit makes them all stale
+        // The override excludes ticks eligible under the default replay limit
         configure({}, { maxOverdue: 3_600_000, restoredTicksLimit: Infinity })
         await stored(TimerKind.interval, 10_000, -35_000, { maxOverdue: 1000 })
 
@@ -159,7 +166,7 @@ describe("which config wins on restore", () => {
     })
 
     it("still reads the extension's config for what the timer left out", async () => {
-        // only persist is spelled out, the tick limit still comes from the config
+        // Overriding persist leaves the configured tick limit in effect
         configure({}, { restoredTicksLimit: 3 })
         await stored(TimerKind.interval, 10_000, -35_000, { persist: true })
         await harness.ready()

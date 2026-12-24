@@ -5,8 +5,8 @@ exports.snapshotVars = snapshotVars;
 exports.restoreVars = restoreVars;
 exports.rehydrateLocalFunctions = rehydrateLocalFunctions;
 const forgescript_1 = require("@tryforge/forgescript");
-const logger_1 = require("../functions/logger");
-/** v0 was plain json. v1 tags dates, maps, sets, regexps and bigints, and drops per value instead of per key */
+const Logger_1 = require("./@internal/Logger");
+/** Version 0 used plain JSON. Version 1 tags dates, maps, sets, regular expressions and big integers and skips individual unsupported values. */
 exports.VARS_SCHEMA_VERSION = 1;
 const TAG = "$forge";
 function isTagged(value) {
@@ -17,31 +17,31 @@ function isPlainObject(value) {
     return proto === Object.prototype || proto === null;
 }
 const FAILED = { ok: false };
-/** Nothing nested to encode, for the codecs that hold a single value */
+/** Used by codecs with no nested values to encode. */
 const NO_WALK = () => FAILED;
-/** Both halves of every tagged type in one entry. A new type is one more entry */
+/** Encoders and decoders indexed by type tag. */
 const CODECS = {
     bigint: {
-        test: (value) => typeof value === "bigint",
-        encode: (value) => ({ ok: true, value: value.toString() }),
-        decode: (payload) => BigInt(payload),
+        supports: (value) => typeof value === "bigint",
+        serialize: (value) => ({ ok: true, value: value.toString() }),
+        deserialize: (payload) => BigInt(payload),
     },
     date: {
-        test: (value) => value instanceof Date,
-        encode: (value) => (Number.isFinite(value.getTime()) ? { ok: true, value: value.toISOString() } : FAILED),
-        decode: (payload) => new Date(payload),
+        supports: (value) => value instanceof Date,
+        serialize: (value) => Number.isFinite(value.getTime()) ? { ok: true, value: value.toISOString() } : FAILED,
+        deserialize: (payload) => new Date(payload),
     },
     regexp: {
-        test: (value) => value instanceof RegExp,
-        encode: (value) => ({ ok: true, value: { source: value.source, flags: value.flags } }),
-        decode: (payload) => {
+        supports: (value) => value instanceof RegExp,
+        serialize: (value) => ({ ok: true, value: { source: value.source, flags: value.flags } }),
+        deserialize: (payload) => {
             const { source, flags } = payload;
             return new RegExp(source, flags);
         },
     },
     map: {
-        test: (value) => value instanceof Map,
-        encode: (value, walk) => {
+        supports: (value) => value instanceof Map,
+        serialize: (value, walk) => {
             const entries = [];
             for (const [key, item] of value) {
                 const encodedKey = walk(key, "<key>");
@@ -51,11 +51,11 @@ const CODECS = {
             }
             return { ok: true, value: entries };
         },
-        decode: (payload) => new Map(payload.map(([key, item]) => [decode(key), decode(item)])),
+        deserialize: (payload) => new Map(payload.map(([key, item]) => [decode(key), decode(item)])),
     },
     set: {
-        test: (value) => value instanceof Set,
-        encode: (value, walk) => {
+        supports: (value) => value instanceof Set,
+        serialize: (value, walk) => {
             const items = [];
             for (const item of value) {
                 const encoded = walk(item, "<item>");
@@ -64,25 +64,25 @@ const CODECS = {
             }
             return { ok: true, value: items };
         },
-        decode: (payload) => new Set(payload.map(decode)),
+        deserialize: (payload) => new Set(payload.map(decode)),
     },
 };
 /**
- * Runs one codec and wraps the result in its envelope.
+ * Encodes a value and wraps it in its tagged representation.
  * @param tag Codec to run.
  * @param value Value to encode.
- * @param walk Encodes whatever the value holds.
+ * @param walk Encoder for nested values.
  */
 function applyCodec(tag, value, walk) {
-    const payload = CODECS[tag].encode(value, walk);
+    const payload = CODECS[tag].serialize(value, walk);
     return payload.ok ? { ok: true, value: { [TAG]: tag, value: payload.value } } : FAILED;
 }
 /**
- * Rewrites a value into something JSON holds without losing its type.
+ * Converts a value to JSON-compatible data while preserving its type.
  * @param value Value to encode.
  * @param seen Objects on the current path, to break cycles.
- * @param path Where the value sits, for the log.
- * @param dropped Collects what could not be kept.
+ * @param path Variable path used in log messages.
+ * @param dropped Tracks unsupported values.
  */
 function encode(value, seen, path, dropped) {
     if (value === null)
@@ -111,11 +111,11 @@ function encode(value, seen, path, dropped) {
     }
     seen.add(obj);
     try {
-        const tag = Object.keys(CODECS).find((name) => CODECS[name].test(obj));
+        const tag = Object.keys(CODECS).find((name) => CODECS[name].supports(obj));
         if (tag)
             return applyCodec(tag, obj, (item, suffix) => encode(item, seen, `${path}${suffix}`, dropped));
         if (Array.isArray(obj)) {
-            // null instead of dropping, otherwise every index after it shifts
+            // Use null to preserve subsequent array indices
             return {
                 ok: true,
                 value: obj.map((item, index) => {
@@ -134,7 +134,7 @@ function encode(value, seen, path, dropped) {
             if (encoded.ok)
                 out[key] = encoded.value;
         }
-        // a user object with our tag key would read back as an envelope, wrap it
+        // Escape objects whose keys could be mistaken for type tags
         return { ok: true, value: isTagged(obj) ? { [TAG]: "raw", value: out } : out };
     }
     finally {
@@ -154,11 +154,11 @@ function decode(value) {
     if (!isTagged(obj))
         return decodeEntries(obj);
     const inner = obj.value;
-    // the payload's tag key is user data
+    // The payload's tag key is user data
     if (obj[TAG] === "raw")
         return decodeEntries(inner);
-    // an unknown tag was written by a build that knows more than this one
-    return CODECS[obj[TAG]]?.decode(inner);
+    // An unknown tag may belong to a newer schema
+    return CODECS[obj[TAG]]?.deserialize(inner);
 }
 const decodeEntries = (obj) => Object.fromEntries(Object.entries(obj).map(([key, item]) => [key, decode(item)]));
 function encodeRecord(source) {
@@ -175,11 +175,11 @@ function encodeRecord(source) {
     return { kept, dropped };
 }
 /**
- * Writes a timer's variables down for a restart to hand back.
- * Plain JSON travels, and the tagged dates, maps, sets, regexps and bigints `$js` or an extension may leave.
- * Functions, class instances and discord structures can't survive a restart. They get dropped and named in the log.
- * @param runtime Variables to write down.
- * @param label What to call the timer in that log.
+ * Serializes timer variables for restoration after a restart.
+ * Preserves JSON values, dates, maps, sets, regular expressions and big integers.
+ * Logs and skips unsupported values, including functions, custom class instances and Discord objects.
+ * @param runtime Variables to serialize.
+ * @param label Prefix for log messages, such as the name of the scheduling function.
  */
 function snapshotVars(runtime, label) {
     const keywords = encodeRecord(runtime.keywords ?? {});
@@ -190,7 +190,7 @@ function snapshotVars(runtime, label) {
     ]));
     const dropped = [...keywords.dropped, ...environment.dropped];
     if (dropped.length) {
-        logger_1.Logger.warn(`${label} | Not persisting non-serializable variables: ${dropped.join(", ")}`);
+        Logger_1.Logger.warn(`${label} | Not persisting non-serializable variables: ${dropped.join(", ")}`);
     }
     return {
         keywords: keywords.kept,
@@ -206,7 +206,7 @@ function snapshotVars(runtime, label) {
 function restoreVars(source, version) {
     if (!source)
         return {};
-    // v0 predates the envelope, it's already plain json
+    // Version 0 stores plain JSON without type tags
     if (version < 1)
         return { ...source };
     const out = {};
@@ -218,10 +218,10 @@ function restoreVars(source, version) {
     return out;
 }
 /**
- * Rebuilds `localFunctions` by recompiling each stored code. One that won't compile is dropped.
+ * Restores `localFunctions` by recompiling the stored code and skipping functions that fail to compile.
  * @param stored Local functions as stored.
  * @param path Command path to compile against.
- * @param label What to call the timer in the log.
+ * @param label Timer identifier for log messages.
  */
 function rehydrateLocalFunctions(stored, path, label) {
     const out = {};
@@ -231,7 +231,7 @@ function rehydrateLocalFunctions(stored, path, label) {
         try {
             const compiled = forgescript_1.Compiler.compile(data.code, path);
             out[fnName] = {
-                args: data.args,
+                args: data.args.slice(),
                 code: {
                     value: compiled.code,
                     rawValue: data.code,
@@ -241,8 +241,8 @@ function rehydrateLocalFunctions(stored, path, label) {
             };
         }
         catch (err) {
-            logger_1.Logger.warn(`${label} | Dropping local function "${fnName}": failed to recompile`);
-            logger_1.Logger.untagged(err);
+            Logger_1.Logger.warn(`${label} | Dropping local function "${fnName}": failed to recompile`);
+            Logger_1.Logger.untagged(err);
         }
     }
     return out;

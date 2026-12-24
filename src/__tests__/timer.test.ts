@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { GapKind, Timer, TimerKind } from "../structures"
-import { MAX_DELAY, setLongInterval, setLongTimeout } from "../functions/schedule"
+import { MAX_DELAY, setLongInterval, setLongTimeout } from "../functions/longTimers"
 import { waitFor } from "./support/harness"
 
 const make = (duration: number, kind: GapKind = TimerKind.interval) =>
@@ -26,6 +26,8 @@ describe("Timer arithmetic", () => {
 
     it("counts the tick due now among the missed ones", () => {
         const t = make(1000)
+        t.fireAt = Date.now() + 60_000
+        assert.equal(t.missedTicks(), 0)
         t.fireAt = Date.now()
         assert.equal(t.missedTicks(), 1)
         t.fireAt = Date.now() - 2500
@@ -68,6 +70,20 @@ describe("Timer arithmetic", () => {
 })
 
 describe("name and id limits", () => {
+    it("gives a canceled timer without a record the same name as the timer had", () => {
+        const name = "Party \ud83c"
+        const timer = new Timer({ name, kind: TimerKind.timeout, duration: 1 })
+        assert.equal(Timer.stub(TimerKind.timeout, name).name, timer.name)
+    })
+
+    it("keeps a whole emoji in the name", () => {
+        assert.equal(new Timer({ name: "Party 🎉", kind: TimerKind.timeout, duration: 1 }).name, "Party 🎉")
+    })
+
+    it("turns a number that JavaScript passed as the name into text", () => {
+        assert.equal(new Timer({ name: 5 as never, kind: TimerKind.timeout, duration: 1 }).name, "5")
+    })
+
     it("builds ids as kind:name", () => {
         assert.equal(Timer.idOf(TimerKind.timeout, "x"), "timeout:x")
     })
@@ -82,7 +98,7 @@ describe("name and id limits", () => {
 })
 
 describe("long delays", () => {
-    it("does not collapse a delay past node's cap", async () => {
+    it("does not collapse a delay past the Node.js cap", async () => {
         let fired = false
         let live: NodeJS.Timeout | undefined
         let arms = 0
@@ -152,7 +168,7 @@ describe("long delays", () => {
         assert.ok(reached, `only ${ticks} ticks`)
     })
 
-    it("hands every re-armed chunk to onArm so it stays cancellable", async () => {
+    it("hands the first chunk to onArm so it stays cancellable", async () => {
         const handles: NodeJS.Timeout[] = []
 
         setLongTimeout(

@@ -1,0 +1,1 @@
+{"version":3,"file":"emitSafely.js","sourceRoot":"","sources":["../../src/functions/emitSafely.ts"],"names":[],"mappings":";;AAUA,gCAMC;AAdD,2DAAuD;AAEvD;;;;;GAKG;AACH,SAAgB,UAAU,CAAC,OAAmC,EAAE,KAAiB,EAAE,OAA2B;IAC1G,IAAI,CAAC;QACD,OAAO,CAAC,IAAI,CAAC,KAAK,EAAE,OAAO,CAAC,CAAA;IAChC,CAAC;IAAC,OAAO,GAAG,EAAE,CAAC;QACX,eAAM,CAAC,KAAK,CAAC,GAAG,CAAC,CAAA;IACrB,CAAC;AACL,CAAC"}

@@ -7,10 +7,10 @@ let harness: TestHarness
 
 useHarness((booted) => (harness = booted))
 
-/** Every second. A test watches it come round without waiting on a wall clock. */
+/** A cron expression that runs every second. */
 const EVERY_SECOND = "* * * * * *"
 
-/** A per-second cron last due `secondsAgo` back, with that many to catch up on. */
+/** Creates a one-second cron with a deadline `secondsAgo` seconds in the past. */
 function overdueCron(name: string, secondsAgo: number) {
     const timer = new Timer({
         name,
@@ -80,6 +80,10 @@ describe("$setCron", () => {
     })
 })
 
+it("requires a whole number of cron occurrences", async () => {
+    assert.ok(!/^\d/.test(String(await run(harness, "$cronNext[0 9 * * *;1.8]"))))
+})
+
 describe("$cronNext", () => {
     it("lists the next occurrences in order", async () => {
         const listed = ((await run(harness, "$cronNext[0 9 * * *;3;UTC]")) as string).split(", ").map(Number)
@@ -103,7 +107,7 @@ describe("$cronNext", () => {
     })
 
     it("answers with an error $try can catch when a later occurrence is out of reach", async () => {
-        // a fifth monday in february comes round once in 28 years
+        // A fifth Monday in February requires a leap year starting February on a Monday
         const rare = "0 0 * 2 1#5"
         assert.match(String(await run(harness, `$cronNext[${rare};1;UTC]`)), /^\d+$/)
 
@@ -153,7 +157,7 @@ describe("reading a cron back", () => {
 describe("a cron across a change of the clocks", () => {
     const ZONE = "America/New_York"
 
-    /** The zone's own clock at each of the next few occurrences. */
+    /** Local times of upcoming occurrences in the specified time zone. */
     const localRuns = (expression: string, from: string, count = 3) => {
         const hits: string[] = []
         let at = Date.parse(from)
@@ -167,7 +171,7 @@ describe("a cron across a change of the clocks", () => {
     }
 
     it("runs the hour the clocks skip over, rather than missing that day", () => {
-        // new york jumps 02:00 to 03:00 on this date, there is no 2am
+        // Clocks in New York skip 02:00 when daylight saving time starts
         assert.deepEqual(localRuns("0 2 * * *", "2027-03-13T12:00:00Z"), [
             "2027-03-14 03:00:00",
             "2027-03-15 02:00:00",
@@ -176,7 +180,7 @@ describe("a cron across a change of the clocks", () => {
     })
 
     it("runs the hour the clocks repeat only once", () => {
-        // 01:00 comes round twice on this date, and a daily cron is due on one of them
+        // 01:00 occurs twice when daylight saving time ends
         assert.deepEqual(localRuns("0 1 * * *", "2027-11-06T12:00:00Z"), [
             "2027-11-07 01:00:00",
             "2027-11-08 01:00:00",
@@ -239,7 +243,7 @@ describe("a cron across a restart", () => {
             channelID: "chan-1",
         })
 
-        // only a hand-edited row or a stricter parser gets here, and it used to reach advance()
+        // Simulate a stored expression rejected by a stricter parser
         stored.cron = "garbage"
         await Database.set(stored)
 
@@ -293,12 +297,12 @@ describe("a cron across a restart", () => {
     })
 
     it("counts no further than the limit, however long it was down", async () => {
-        // a per-second expression a day behind is 86400 occurrences, walk only up to the limit
+        // Stop at the replay limit instead of scanning all 86,400 occurrences
         const day = overdueCron("ancient", 86_400)
 
         const started = Date.now()
 
-        // one past the limit tells the caller there were more than it will run
+        // Count one extra occurrence to detect an exceeded limit
         assert.equal(day.missedTicks(2), 3, "it counted past what anything would replay")
         assert.ok(Date.now() - started < 500, "counting took long enough to be walking the whole day")
     })
@@ -357,7 +361,7 @@ describe("a cron across a restart", () => {
     it("refuses one the manager is handed directly, without standing the cron down first", async () => {
         await run(harness, "$setCron[x;0 9 * * *;daily;UTC]")
 
-        // the native checks too, only a direct caller reaches this guard
+        // Direct callers bypass native argument validation
         assert.equal(await harness.ext.timersManager.rescheduleCron("daily", "garbage"), false)
 
         assert.equal((await Database.get(TimerKind.cron, "daily"))!.cron, "0 9 * * *")

@@ -40,10 +40,10 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="events"><code class="tsd-tag">Optional</code><span>events</span><a href="#events" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">events</span><span class="tsd-signature-symbol">?:</span> (<br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;timerStart&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;timerFire&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;timerError&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;timerCancel&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;timerPause&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;timerResume&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;timerRestore&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;timerDrop&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;timersReady&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;databaseConnect&quot;</span><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;databaseFail&quot;</span><br/>)<span class="tsd-signature-symbol">[]</span></div>
-<div class="tsd-comment tsd-typography"><p>Which timer events to listen to.</p>
+<div class="tsd-comment tsd-typography"><p>Timer events to listen for.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L35" class="external" target="_blank">src/types.ts:35</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L37" class="external" target="_blank">src/types.ts:37</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="intervalconfig"><code class="tsd-tag">Optional</code><span>interval<wbr/>Config</span><a href="#intervalconfig" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">intervalConfig</span><span class="tsd-signature-symbol">?:</span> <a href="IIntervalConfig.html" class="tsd-signature-type tsd-kind-interface">IIntervalConfig</a></div><aside class="tsd-sources">
@@ -52,31 +52,33 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="keepsource"><code class="tsd-tag">Optional</code><span>keep<wbr/>Source</span><a href="#keepsource" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">keepSource</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
-<div class="tsd-comment tsd-typography"><p>Copies on migration instead of moving.
-The source keeps its timers and the migration reruns every boot until <code>migrateFrom</code> goes.</p>
+<div class="tsd-comment tsd-typography"><p>Preserves source records during migration.
+The destination records each copy, so later starts skip unchanged originals.
+Migrating back is blocked while the source still holds them.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L30" class="external" target="_blank">src/types.ts:30</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L32" class="external" target="_blank">src/types.ts:32</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="migratefrom"><code class="tsd-tag">Optional</code><span>migrate<wbr/>From</span><a href="#migratefrom" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">migrateFrom</span><span class="tsd-signature-symbol">?:</span> <a href="../types/TimerStorage.html" class="tsd-signature-type tsd-kind-type-alias">TimerStorage</a></div>
-<div class="tsd-comment tsd-typography"><p>Moves stored timers from this backend into <a href="#storage" class="tsd-kind-property">storage</a> on startup, once.
-Both extensions have to be loaded for that boot. Names taken in the target stay where they are.</p>
+<div class="tsd-comment tsd-typography"><p>Moves stored timers from this backend into <a href="#storage" class="tsd-kind-property">storage</a> on each startup while configured.
+If the source extension is missing, startup skips migration and uses the destination.
+A different timer with the same kind and name blocks migration. If copying fails, the new copies are removed.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L24" class="external" target="_blank">src/types.ts:24</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L25" class="external" target="_blank">src/types.ts:25</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="pruneunknownguilds"><code class="tsd-tag">Optional</code><span>prune<wbr/>Unknown<wbr/>Guilds</span><a href="#pruneunknownguilds" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">pruneUnknownGuilds</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
-<div class="tsd-comment tsd-typography"><p>Deletes timers of guilds this process can't see on startup. Off by default.
-Usually that's an outage or a sibling shard, only safe unsharded.</p>
+<div class="tsd-comment tsd-typography"><p>Deletes timers for guilds unavailable to this process at startup. Disabled by default.
+Use only without sharding. A guild may be temporarily unavailable or assigned to another shard.</p>
 </div><aside class="tsd-sources">
 <ul>
 <li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L13" class="external" target="_blank">src/types.ts:13</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="storage"><code class="tsd-tag">Optional</code><span>storage</span><a href="#storage" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">storage</span><span class="tsd-signature-symbol">?:</span> <a href="../types/TimerStorage.html" class="tsd-signature-type tsd-kind-type-alias">TimerStorage</a></div>
-<div class="tsd-comment tsd-typography"><p>Which extension keeps the timers, <code>&quot;forgedb&quot;</code> by default or <code>&quot;quorieldb&quot;</code>.</p>
+<div class="tsd-comment tsd-typography"><p>Storage backend, either <code>&quot;forgedb&quot;</code> (default) or <code>&quot;quorieldb&quot;</code>.</p>
 </div><aside class="tsd-sources">
 <ul>
 <li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L18" class="external" target="_blank">src/types.ts:18</a></li></ul></aside></section>

@@ -1,5 +1,5 @@
 import { ArgType, NativeFunction } from "@tryforge/forgescript";
-import { TimerKind } from "../..";
+import { TimerKind } from "../../structures";
 import { TimerProperty } from "../../properties/timer";
 declare const _default: NativeFunction<[{
     name: string;

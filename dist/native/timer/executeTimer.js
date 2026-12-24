@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 const forgescript_1 = require("@tryforge/forgescript");
-const __1 = require("../..");
+const structures_1 = require("../../structures");
 exports.default = new forgescript_1.NativeFunction({
     name: "$executeTimer",
     version: "2.0.0",
@@ -16,7 +16,7 @@ exports.default = new forgescript_1.NativeFunction({
             rest: false,
             required: true,
             type: forgescript_1.ArgType.Enum,
-            enum: __1.TimerKind,
+            enum: structures_1.TimerKind,
         },
         {
             name: "name",
@@ -28,7 +28,7 @@ exports.default = new forgescript_1.NativeFunction({
     ],
     output: forgescript_1.ArgType.Boolean,
     async execute(ctx, [kind, name]) {
-        const manager = __1.ForgeTimers.of(ctx.client).timersManager;
+        const manager = ctx.client.timers;
         return this.success(await manager.execute(kind, name));
     },
 });

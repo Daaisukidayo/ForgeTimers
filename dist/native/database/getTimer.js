@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const forgescript_1 = require("@tryforge/forgescript");
 const timer_1 = require("../../properties/timer");
-const __1 = require("../..");
+const structures_1 = require("../../structures");
 exports.default = new forgescript_1.NativeFunction({
     name: "$getTimer",
     version: "1.1.0",
@@ -16,7 +16,7 @@ exports.default = new forgescript_1.NativeFunction({
             rest: false,
             required: true,
             type: forgescript_1.ArgType.Enum,
-            enum: __1.TimerKind,
+            enum: structures_1.TimerKind,
         },
         {
             name: "name",
@@ -27,7 +27,7 @@ exports.default = new forgescript_1.NativeFunction({
         },
         {
             name: "property",
-            description: "The property of the timer to return",
+            description: "The property to return, leave empty to return all properties as JSON",
             rest: false,
             type: forgescript_1.ArgType.Enum,
             enum: timer_1.TimerProperty,
@@ -35,9 +35,9 @@ exports.default = new forgescript_1.NativeFunction({
     ],
     output: [forgescript_1.ArgType.Json, forgescript_1.ArgType.Unknown],
     async execute(ctx, [kind, name, prop]) {
-        if (!(await __1.ForgeTimers.of(ctx.client).ready))
+        if (!(await structures_1.ForgeTimers.of(ctx.client).ready))
             return this.success();
-        const timer = await __1.Database.get(kind, name);
+        const timer = await structures_1.Database.get(kind, name);
         if (!timer)
             return this.success();
         if (prop)

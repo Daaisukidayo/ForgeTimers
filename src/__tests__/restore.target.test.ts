@@ -1,3 +1,5 @@
+import { Logger } from "@tryforge/forgescript"
+import { User } from "discord.js"
 import assert from "node:assert/strict"
 import { beforeEach, describe, it } from "node:test"
 import {
@@ -22,7 +24,24 @@ const stored = (kind: GapKind, duration: number, dueIn: number, name = "n") =>
     persist(new Timer({ name, kind, code: `$testMark[${name}]`, duration, channelID: "chan-1" }), Date.now() + dueIn)
 
 describe("when a timer cannot be rebuilt", () => {
-    it("keeps the record when discord is merely unreachable", async () => {
+    it("does not execute after cancellation during a Discord fetch", async () => {
+        await stored(TimerKind.timeout, 1000, -1000)
+        const channels = harness.client.channels
+        const fetch = channels.fetch
+        try {
+            channels.fetch = async () => {
+                await harness.ext.timersManager.stop(TimerKind.timeout, "n")
+                return { id: "chan-1" }
+            }
+            await harness.ready()
+            assert.deepEqual(marks, [])
+            assert.equal(await Database.get(TimerKind.timeout, "n"), null)
+        } finally {
+            channels.fetch = fetch
+        }
+    })
+
+    it("keeps the record when Discord is merely unreachable", async () => {
         for (const err of [
             apiError(500, 0, "Internal Server Error"),
             apiError(429, 0, "You are being rate limited"),
@@ -71,6 +90,82 @@ describe("when a timer cannot be rebuilt", () => {
         assert.ok(await Database.get(TimerKind.interval, "n"), "its record was thrown away anyway")
         assert.equal(harness.client.intervals.has("n"), true, "it was stood down anyway")
     })
+
+    it("runs a guildOnly command whose channel is gone", async () => {
+        harness.guilds.add("guild-1")
+        harness.commands = [{ data: { name: "remind", path: "/commands/remind.js", guildOnly: true } }]
+        harness.channelError = apiError(404, 10003, "Unknown Channel")
+        await persist(
+            new Timer({
+                name: "n",
+                kind: TimerKind.timeout,
+                code: "$testMark[$guildID]",
+                duration: 1000,
+                channelID: "chan-1",
+                guildID: "guild-1",
+                path: "/commands/remind.js",
+                commandName: "remind",
+            }),
+            Date.now() - 1000
+        )
+
+        await harness.ready()
+        assert.deepEqual(marks, ["guild-1"])
+    })
+
+    it("keeps the record when ForgeScript does not let the command run", async () => {
+        const fired: string[] = []
+        const onFire = () => void fired.push("fired")
+        harness.ext.emitter.on("timerFire", onFire)
+        harness.client.options.restrictions = { userIDs: ["owner"] }
+        harness.users.set("user-1", { id: "user-1" })
+        try {
+            await persist(
+                new Timer({
+                    name: "n",
+                    kind: TimerKind.timeout,
+                    code: "$testMark[ran]",
+                    duration: 1000,
+                    authorID: "user-1",
+                }),
+                Date.now() - 1000
+            )
+
+            await harness.ready()
+            assert.deepEqual(marks, [])
+            assert.deepEqual(fired, [], "it was reported as fired")
+            assert.ok(await Database.get(TimerKind.timeout, "n"), "it was deleted without having run")
+        } finally {
+            delete harness.client.options.restrictions
+            harness.ext.emitter.off("timerFire", onFire)
+        }
+    })
+
+    it("warns about a blocked interval once and runs it as soon as it is allowed", async (t) => {
+        const warn = t.mock.method(Logger, "warn", () => undefined)
+        harness.client.options.restrictions = { userIDs: ["owner"] }
+        harness.users.set("user-1", { id: "user-1" })
+        try {
+            await persist(
+                new Timer({
+                    name: "n",
+                    kind: TimerKind.interval,
+                    code: "$testMark[ran]",
+                    duration: 50,
+                    authorID: "user-1",
+                }),
+                Date.now() - 1000
+            )
+
+            await harness.ready()
+            await new Promise((resolve) => setTimeout(resolve, 300))
+            assert.deepEqual(marks, [])
+            assert.equal(warn.mock.callCount(), 1, "it repeated the warning on every tick")
+        } finally {
+            delete harness.client.options.restrictions
+        }
+        assert.ok(await waitFor(() => marks.includes("ran")), "the interval stopped")
+    })
 })
 
 describe("rebuilding lazily", () => {
@@ -90,7 +185,7 @@ describe("rebuilding lazily", () => {
         harness.channelError = apiError(404, 10003, "Unknown Channel")
 
         await harness.ready()
-        assert.ok(await Database.get(TimerKind.timeout, "n"), "it is not due, so nothing was asked of discord yet")
+        assert.ok(await Database.get(TimerKind.timeout, "n"), "it is not due, so nothing was asked of Discord yet")
     })
 
     it("resolves the target once, not on every tick", async () => {
@@ -147,6 +242,23 @@ describe("timers with no channel", () => {
         await harness.ready()
         assert.deepEqual(marks, ["ready"])
     })
+
+    it("still knows the guild of an event such as guildMemberAdd", async () => {
+        harness.guilds.add("guild-1")
+        await persist(
+            new Timer({
+                name: "n",
+                kind: TimerKind.timeout,
+                code: "$testMark[$guildID]",
+                duration: 1000,
+                guildID: "guild-1",
+            }),
+            Date.now() - 1000
+        )
+
+        await harness.ready()
+        assert.deepEqual(marks, ["guild-1"])
+    })
 })
 
 describe("the command a timer came from", () => {
@@ -171,7 +283,10 @@ describe("the command a timer came from", () => {
     })
 
     it("is handed back to the restored run", async () => {
-        harness.commands = [{ name: "remind", data: { name: "remind", path: "/commands/remind.js" } }]
+        harness.commands = [
+            { name: "other", data: { name: "remind", path: "/commands/other.js" } },
+            { name: "remind", data: { name: "remind", path: "/commands/remind.js" } },
+        ]
 
         await persist(
             new Timer({
@@ -189,6 +304,34 @@ describe("the command a timer came from", () => {
 
         assert.deepEqual(marks, ["remind"], "$commandName must read the same command it did when scheduled")
     })
+
+    for (const [which, name] of [
+        ["a named", "remind"],
+        ["an unnamed", undefined],
+    ]) {
+        it(`tells ${which} command from the others in its file`, async () => {
+            harness.commands = [
+                { name: "first", data: { name: "first", path: "/commands/pack.js" } },
+                { name, data: { name, path: "/commands/pack.js" } },
+            ]
+
+            await persist(
+                new Timer({
+                    name: "n",
+                    kind: TimerKind.timeout,
+                    code: "$testMark[command:$commandName]",
+                    duration: 1000,
+                    channelID: "chan-1",
+                    path: "/commands/pack.js",
+                    commandName: name,
+                }),
+                Date.now() - 1000
+            )
+            await harness.ready()
+
+            assert.deepEqual(marks, [`command:${name ?? ""}`])
+        })
+    }
 
     it("is matched by name when the file has moved", async () => {
         harness.commands = [{ name: "remind", data: { name: "remind", path: "/commands/moved.js" } }]
@@ -254,7 +397,7 @@ describe("the message a timer was scheduled from", () => {
     })
 
     it("is fetched again and becomes the target", async () => {
-        // a prefix command is the scheduler's own message, its author proves the message is the target
+        // The scheduling user's message identifies the original prefix command target
         await withMessage("msg-1", "$testMark[$authorID]", "author-1")
         await harness.ready()
         await waitFor(() => marks.length > 0)
@@ -279,6 +422,35 @@ describe("the message a timer was scheduled from", () => {
 
         assert.deepEqual(marks, ["user-1"], "a deleted message must not cost the timer its run")
     })
+
+    for (const [scheduler, authorID] of [
+        ["is unknown, as with a reaction", null],
+        ["is gone", "user-gone"],
+    ]) {
+        it(`leaves out the bot that wrote the message when the scheduling user ${scheduler}`, async () => {
+            harness.commands = [{ data: { path: "/commands/panel.js" } }]
+            harness.channels.set("chan-msg", {
+                id: "chan-msg",
+                messages: { fetch: async (id: string) => ({ id, author: { id: "bot-1", bot: true } }) },
+            })
+            await persist(
+                new Timer({
+                    name: "n",
+                    kind: TimerKind.timeout,
+                    code: "$testMark[author:$authorID]",
+                    duration: 1000,
+                    channelID: "chan-msg",
+                    messageID: "msg-1",
+                    path: "/commands/panel.js",
+                    authorID,
+                }),
+                Date.now() - 1000
+            )
+
+            await harness.ready()
+            assert.deepEqual(marks, ["author:"])
+        })
+    }
 })
 
 describe("the user who scheduled a timer", () => {
@@ -305,7 +477,7 @@ describe("the user who scheduled a timer", () => {
         assert.deepEqual(marks, ["user-1"])
     })
 
-    it("is looked up as a member when the timer belongs to a guild", async () => {
+    it("stands in as the author of a timer in a guild too", async () => {
         harness.guilds.add("guild-1")
         harness.users.set("user-1", { id: "user-1" })
         harness.members.set("user-1", { id: "user-1", nickname: "scheduler" })
@@ -317,11 +489,10 @@ describe("the user who scheduled a timer", () => {
         assert.deepEqual(marks, ["user-1"])
     })
 
-    it("stands in as the member too, which is what the lookup above is for", () => {
+    it("stands in as the member too when the target has none", () => {
         const member = { id: "user-1", nickname: "scheduler" }
 
-        // a restored run targets a channel at best, and the base context only takes a member
-        // off a real message, without this the run would have none at all
+        // A restored channel target lacks the member provided by a message
         const ctx = new TimerContext({ client: {}, data: {}, obj: {}, authorMember: member } as never)
         assert.equal(ctx.member, member, "a run with no member of its own must borrow the scheduler's")
 
@@ -335,5 +506,109 @@ describe("the user who scheduled a timer", () => {
         await waitFor(() => marks.length > 0, 2000)
 
         assert.deepEqual(marks, [""], "a deleted user must not stop the timer running")
+    })
+
+    it("is looked up as a member even when the original message is theirs", async () => {
+        harness.guilds.add("guild-1")
+        harness.members.set("user-1", { id: "user-1", displayName: "scheduler" })
+        // Discord leaves the member out of a fetched message, and the cache is empty after a restart
+        harness.channels.set("chan-1", {
+            id: "chan-1",
+            messages: { fetch: async (id: string) => ({ id, author: { id: "user-1" }, member: null }) },
+        })
+        await persist(
+            new Timer({
+                name: "n",
+                kind: TimerKind.timeout,
+                code: "$testMark[$memberDisplayName]",
+                duration: 1000,
+                channelID: "chan-1",
+                messageID: "msg-1",
+                authorID: "user-1",
+                guildID: "guild-1",
+            }),
+            Date.now() - 1000
+        )
+
+        await harness.ready()
+        assert.deepEqual(marks, ["scheduler"])
+    })
+
+    it("gives way to a user the code loads itself", async () => {
+        const other = "200000000000000002"
+        harness.users.set("user-1", { id: "user-1" })
+        harness.users.set(other, Object.assign(Object.create(User.prototype), { id: other }))
+        await persist(
+            new Timer({
+                name: "n",
+                kind: TimerKind.timeout,
+                code: `$testMark[$authorID]$loadUserContext[${other}]$testMark[$authorID]`,
+                duration: 1000,
+                channelID: "chan-1",
+                authorID: "user-1",
+            }),
+            Date.now() - 1000
+        )
+
+        await harness.ready()
+        assert.deepEqual(marks, ["user-1", other])
+    })
+
+    it("gives way to the user of a component the code awaits", () => {
+        const target = { id: "chan-1" }
+        const ctx = new TimerContext({ client: {}, data: {}, obj: target, target, author: { id: "user-1" } } as never)
+        assert.equal(ctx.user?.id, "user-1")
+
+        // $awaitComponent runs its code in such a clone
+        assert.equal(ctx.clone({ obj: { user: { id: "user-2" } } as never }).user?.id, "user-2")
+    })
+
+    /** Runs an interval whose author request fails at first. Returns what the ticks saw and the number of requests. */
+    async function tickWithFailure(error: unknown) {
+        const users = harness.client.users
+        const fetch = users.fetch
+        let requests = 0
+        users.fetch = async (id: string) => {
+            if (requests++ === 0) throw error
+            return { id }
+        }
+        try {
+            await persist(
+                new Timer({
+                    name: "n",
+                    kind: TimerKind.interval,
+                    code: "$testMark[author:$authorID]",
+                    duration: 50,
+                    channelID: "chan-1",
+                    authorID: "user-1",
+                }),
+                Date.now() - 1000
+            )
+            await harness.ready()
+            assert.ok(await waitFor(() => marks.length >= 3), "the interval stopped")
+            harness.disarm()
+            return { ticks: marks.slice(0, 3), requests }
+        } finally {
+            users.fetch = fetch
+        }
+    }
+
+    for (const [failure, error] of [
+        ["an API error", apiError(500, 0, "Internal Server Error")],
+        ["a network error", new Error("getaddrinfo ENOTFOUND discord.com")],
+    ] as const) {
+        it(`is asked for again after ${failure}, but only until Discord answers`, async () => {
+            assert.deepEqual(await tickWithFailure(error), {
+                ticks: ["author:", "author:user-1", "author:user-1"],
+                requests: 2,
+            })
+        })
+    }
+
+    it("is not asked for again once Discord says there is no such user", async () => {
+        assert.deepEqual(await tickWithFailure(apiError(404, 10013, "Unknown User")), {
+            ticks: ["author:", "author:", "author:"],
+            requests: 1,
+        })
     })
 })

@@ -1,0 +1,35 @@
+# Sharding
+
+This guide explains how timers behave when a `ShardingManager` runs shards in separate processes. For the setup, see [Sharding](../README.md#sharding) in the README.
+
+1. [Restoration](#restoration)
+2. [Concurrent Starts](#concurrent-starts)
+3. [Controls](#controls)
+4. [Routing Failures](#routing-failures)
+5. [Wiping Timers](#wiping-timers)
+
+## Restoration
+
+Guild timers restore on the shard that owns the guild. Timers without a guild restore on shard 0. If another process already runs the timer, it keeps the schedule. If shard 0 has no process, the other shards still restore their own guild timers.
+
+## Concurrent Starts
+
+The lowest shard of a `ShardingManager`, normally shard 0, coordinates its named timer starts. Requests for the same kind and name run in sequence. The first request schedules the timer on its original shard. If the coordinator is unavailable, the request fails.
+
+## Controls
+
+Individual controls, such as `$pauseTimer` and `$clearTimer`, locate the active timer across processes. For a stored timer without an active schedule, they use the shard that owns its guild, or shard 0 if it has no guild.
+
+If ForgeScript code replaces a timer that runs on another shard, the new timer starts on the calling shard when that shard owns its guild. Otherwise, it starts on the shard that ran the old one, with the new code and variables.
+
+A JavaScript callback passed to `client.timers.start(timer, run)` runs on the calling shard. After a restart, ForgeTimers uses the stored code.
+
+## Routing Failures
+
+ForgeTimers skips shards whose processes have yet to start or have exited. A shard request times out after 15 seconds. If ownership is uncertain, scheduling fails and individual controls return `false`.
+
+If a start expires during a write, ForgeTimers attempts to undo that write before a retry proceeds. A storage failure can prevent recovery.
+
+## Wiping Timers
+
+The coordinator holds new starts until `$wipeTimers` finishes clearing storage. If it has no process, the calling shard attempts the wipe. Other shards that do not respond within 15 seconds are skipped, and their timers may keep running. If the coordinator is running but does not respond, the wipe fails after up to 30 seconds.

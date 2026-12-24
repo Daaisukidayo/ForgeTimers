@@ -35,7 +35,7 @@ const QUIET = 250
 
 const droppedBecause = () => marks.find((mark) => mark.startsWith("why:"))?.slice("why:".length)
 
-/** A row already due when the restore reaches it, but inside the maxOverdue this suite boots with. */
+/** Creates an overdue record within the configured `maxOverdue` limit. */
 const overdue = (name: string, code = "$testMark[ran]", extra: Record<string, unknown> = {}) =>
     persist(
         new Timer({ name, kind: TimerKind.timeout, code, duration: 3_600_000, channelID: "chan-1", ...extra }),
@@ -59,9 +59,9 @@ describe("startup finishing", () => {
             code: "$testMark[ready:$eventData[restored]:$eventData[dropped]]",
         })
 
-        // within the 1000ms limit, kept
+        // Within the one-second limit
         await overdue("kept")
-        // an hour past it, discarded
+        // One hour overdue
         await persist(
             new Timer({ name: "stale", kind: TimerKind.timeout, code: "x", duration: 3_600_000, channelID: "chan-1" }),
             Date.now() - 3_600_000
@@ -158,7 +158,7 @@ describe("$oldTimer and $newTimer", () => {
         assert.ok(await waitFor(() => marks.some((mark) => mark.startsWith("late:"))), `nothing ticked: ${marks}`)
         harness.disarm()
 
-        // events still waiting would mark into the next test
+        // Wait for pending event handlers before the next test
         const count = (prefix: string) => marks.filter((mark) => mark.startsWith(prefix)).length
         await waitFor(() => count("late:") === count(`${TimerEvent.timerFire}:late:`))
 
@@ -185,7 +185,7 @@ describe("$oldTimer and $newTimer", () => {
         assert.ok(await marked("freed:true:false"), `the release read wrong: ${marks}`)
     })
 
-    it("say nothing for an event that changed no timer", async () => {
+    it("show no old timer for one that has just started", async () => {
         harness.ext.commands.add({
             type: TimerEvent.timerStart,
             code: "$testMark[fresh:<$oldTimer[name]>:$newTimer[name]]",
@@ -226,11 +226,11 @@ describe("$timerData", () => {
 
         await run(harness, "$setTimeout[$testMark[x];1h;reminder]")
 
-        // rides the context, a command never reaches its code or variable snapshot through $env
+        // The timer context keeps code and captured variables inaccessible through $env
         assert.ok(await marked("env:<>"), `the timer leaked into the environment: ${marks}`)
     })
 
-    it("keeps an event's own values out of the timer's names", async () => {
+    it("reads the timer while $eventData reads the reason it was dropped", async () => {
         harness.ext.commands.add({
             type: TimerEvent.timerDrop,
             code: "$testMark[both:$timerData[name]:$eventData[dropReason]]",
@@ -307,13 +307,16 @@ describe("a timer being cancelled", () => {
     })
 
     it("reports each one $wipeTimers took down", async () => {
+        await run(harness, "$setTimeout[x;1h;paused]$pauseTimer[timeout;paused]")
         await run(harness, "$setTimeout[$testMark[ran];1h;first]$setInterval[$testMark[tick];1h;second]")
         marks.length = 0
 
-        await run(harness, "$wipeTimers")
+        assert.equal(await run(harness, "$wipeTimers"), "2")
+        assert.deepEqual(await Database.getAll(), [])
 
         assert.ok(await marked(`${TimerEvent.timerCancel}:first:timeout`))
         assert.ok(await marked(`${TimerEvent.timerCancel}:second:interval`))
+        assert.ok(!marks.includes(`${TimerEvent.timerCancel}:paused:timeout`))
     })
 
     it("says nothing when there was nothing to cancel", async () => {
@@ -377,7 +380,6 @@ describe("a restart", () => {
     })
 })
 
-// harness.reset() already puts timeoutConfig, pruneUnknownGuilds and channelError back before every test
 describe("the reason a timer was dropped", () => {
     it("says nothing about a gone target, because that one fires instead of dropping", async () => {
         await overdue("orphaned")
@@ -466,7 +468,7 @@ describe("a cancelled timer with no record behind it", () => {
         assert.ok(await Database.get(TimerKind.timeout, "again"), "the cancel deleted the timer scheduled after it")
     })
 
-    it("keeps every property when the row could not be deleted", async () => {
+    it("reports the stored timer instead of a stub when the row could not be deleted", async () => {
         harness.ext.commands.add({ type: TimerEvent.timerCancel, code: "$testMark[lost:$timerData[channelID]]" })
         await run(harness, "$setTimeout[$testMark[ran];1h;stuck]")
 
@@ -490,7 +492,7 @@ describe("a cancelled timer with no record behind it", () => {
         await run(harness, "$clearTimeout[orphan]")
 
         assert.ok(await marked(`${TimerEvent.timerCancel}:orphan:timeout`), "the cancel went unreported")
-        // nothing was stored and no schedule is left to report, only the name that went away is true
+        // Only the timer identity remains available for the event
         assert.ok(await marked("left:0"), `it claimed to know a deadline it never read: ${marks}`)
     })
 })
@@ -597,7 +599,7 @@ describe("a timer whose code fails", () => {
 
         assert.equal(at(TimerEvent.timerError), at(TimerEvent.timerFire))
 
-        // ticks still waiting would report into the next test
+        // Wait for pending ticks before the next test
         await new Promise((r) => setTimeout(r, QUIET))
     })
 
@@ -633,7 +635,7 @@ describe("a timer run by hand", () => {
         assert.equal(await run(harness, "$executeTimer[timeout;byHand]"), "true")
         assert.ok(await waitFor(() => marks.includes("ran"), 2000), "the stored code never ran")
 
-        // events aren't awaited, give absence time to show up
+        // Allow time for asynchronous handlers before checking that no event fired
         assert.ok(
             !(await waitFor(() => marks.some((mark) => mark.startsWith(TimerEvent.timerFire)), QUIET)),
             `a hand run was reported as the timer firing: ${marks}`

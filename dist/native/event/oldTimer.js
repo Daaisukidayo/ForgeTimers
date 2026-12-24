@@ -5,7 +5,7 @@ const timer_1 = require("../../properties/timer");
 exports.default = new forgescript_1.NativeFunction({
     name: "$oldTimer",
     version: "2.0.0",
-    description: "Retrieves a timer as it was before the event changed it",
+    description: "Retrieves old data from an event whose context was a timer instance",
     unwrap: true,
     brackets: true,
     args: [

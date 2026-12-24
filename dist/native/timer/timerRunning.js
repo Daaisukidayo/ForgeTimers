@@ -1,11 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 const forgescript_1 = require("@tryforge/forgescript");
-const __1 = require("../..");
+const structures_1 = require("../../structures");
 exports.default = new forgescript_1.NativeFunction({
     name: "$timerRunning",
     version: "2.0.0",
-    description: "Checks whether a timer is running right now, returns bool",
+    description: "Checks whether a timer is running right now",
     unwrap: true,
     brackets: true,
     args: [
@@ -15,7 +15,7 @@ exports.default = new forgescript_1.NativeFunction({
             rest: false,
             required: true,
             type: forgescript_1.ArgType.Enum,
-            enum: __1.TimerKind,
+            enum: structures_1.TimerKind,
         },
         {
             name: "name",
@@ -26,9 +26,9 @@ exports.default = new forgescript_1.NativeFunction({
         },
     ],
     output: forgescript_1.ArgType.Boolean,
-    execute(ctx, [kind, name]) {
-        const manager = __1.ForgeTimers.of(ctx.client).timersManager;
-        return this.success(manager.isLive(kind, name));
+    async execute(ctx, [kind, name]) {
+        const manager = ctx.client.timers;
+        return this.success(await manager.isRunning(kind, name));
     },
 });
 //# sourceMappingURL=timerRunning.js.map

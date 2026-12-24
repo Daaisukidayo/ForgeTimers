@@ -10,7 +10,7 @@ declare const _default: NativeFunction<[{
     description: string;
     rest: false;
     type: ArgType.Time;
-    check: (number: unknown) => boolean;
+    check: (ms: number) => boolean;
 }, {
     name: string;
     description: string;
@@ -27,13 +27,13 @@ declare const _default: NativeFunction<[{
     description: string;
     rest: false;
     type: ArgType.Time;
-    check: (ms: any) => boolean;
+    check: (ms: number) => boolean;
 }, {
     name: string;
     description: string;
     rest: false;
     type: ArgType.Number;
-    check: (limit: any) => boolean;
+    check: (limit: number) => boolean;
 }, {
     name: string;
     description: string;

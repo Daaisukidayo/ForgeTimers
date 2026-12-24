@@ -1,6 +1,6 @@
 import { ArgType, NativeFunction } from "@tryforge/forgescript"
 import { answer, readProperties, TimerProperty } from "../../properties/timer"
-import { Database, ForgeTimers, TimerKind } from "../.."
+import { Database, ForgeTimers, TimerKind } from "../../structures"
 
 export default new NativeFunction({
     name: "$getTimer",
@@ -26,7 +26,7 @@ export default new NativeFunction({
         },
         {
             name: "property",
-            description: "The property of the timer to return",
+            description: "The property to return, leave empty to return all properties as JSON",
             rest: false,
             type: ArgType.Enum,
             enum: TimerProperty,

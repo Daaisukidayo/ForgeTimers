@@ -11,9 +11,9 @@
 <li><a href="" aria-current="page">Timer</a></li></ul>
 <h1>Class Timer</h1></div>
 <section class="tsd-panel tsd-comment">
-<div class="tsd-comment tsd-typography"><p>A stored row.</p>
+<div class="tsd-comment tsd-typography"><p>A persisted timer record.</p>
 </div></section>
-<section class="tsd-panel tsd-hierarchy" data-refl="525">
+<section class="tsd-panel tsd-hierarchy" data-refl="187">
 <h4>Hierarchy (<a href="../hierarchy.html#Timer">View Summary</a>)</h4>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-hierarchy-target">Timer</span>
@@ -129,7 +129,7 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="commandname"><code class="tsd-tag">Optional</code><span>command<wbr/>Name</span><a href="#commandname" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">commandName</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
-<div class="tsd-comment tsd-typography"><p>Name of the command it was scheduled from.</p>
+<div class="tsd-comment tsd-typography"><p>Name of the command that scheduled the timer.</p>
 </div><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/ITimer.html">ITimer</a>.<a href="../interfaces/ITimer.html#commandname">commandName</a></p>
 <ul>
@@ -137,7 +137,7 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="config"><code class="tsd-tag">Optional</code><span>config</span><a href="#config" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">config</span><span class="tsd-signature-symbol">?:</span> <a href="../types/IStoredOverrides.html" class="tsd-signature-type tsd-kind-type-alias">IStoredOverrides</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
-<div class="tsd-comment tsd-typography"><p>Options the call spelled out.</p>
+<div class="tsd-comment tsd-typography"><p>Options explicitly set when scheduling the timer.</p>
 </div><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/ITimer.html">ITimer</a>.<a href="../interfaces/ITimer.html#config">config</a></p>
 <ul>
@@ -145,7 +145,7 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="cron"><code class="tsd-tag">Optional</code><span>cron</span><a href="#cron" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">cron</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
-<div class="tsd-comment tsd-typography"><p>Cron expression, when it is a cron.</p>
+<div class="tsd-comment tsd-typography"><p>Cron expression for cron timers.</p>
 </div><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/ITimer.html">ITimer</a>.<a href="../interfaces/ITimer.html#cron">cron</a></p>
 <ul>
@@ -153,7 +153,7 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="data"><code class="tsd-tag">Optional</code><span>data</span><a href="#data" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">data</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
-<div class="tsd-comment tsd-typography"><p>Whatever the call asked to keep with the timer.</p>
+<div class="tsd-comment tsd-typography"><p>Custom data associated with the timer.</p>
 </div><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/ITimer.html">ITimer</a>.<a href="../interfaces/ITimer.html#data">data</a></p>
 <ul>
@@ -169,7 +169,7 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="fireat"><span>fire<wbr/>At</span><a href="#fireat" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">fireAt</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
-<div class="tsd-comment tsd-typography"><p>When it is next due, unix ms.</p>
+<div class="tsd-comment tsd-typography"><p>Next execution time as a Unix timestamp in milliseconds.</p>
 </div><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/ITimer.html">ITimer</a>.<a href="../interfaces/ITimer.html#fireat">fireAt</a></p>
 <ul>
@@ -209,7 +209,7 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="name"><span>name</span><a href="#name" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">name</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
-<div class="tsd-comment tsd-typography"><p>Name it was scheduled under.</p>
+<div class="tsd-comment tsd-typography"><p>The registered timer name.</p>
 </div><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/ITimer.html">ITimer</a>.<a href="../interfaces/ITimer.html#name">name</a></p>
 <ul>
@@ -217,7 +217,7 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="path"><code class="tsd-tag">Optional</code><span>path</span><a href="#path" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">path</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
-<div class="tsd-comment tsd-typography"><p>Path of the command it was scheduled from.</p>
+<div class="tsd-comment tsd-typography"><p>Path of the command that scheduled the timer.</p>
 </div><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/ITimer.html">ITimer</a>.<a href="../interfaces/ITimer.html#path">path</a></p>
 <ul>
@@ -233,7 +233,7 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="timestamp"><span>timestamp</span><a href="#timestamp" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">timestamp</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
-<div class="tsd-comment tsd-typography"><p>When it was scheduled, unix ms.</p>
+<div class="tsd-comment tsd-typography"><p>Creation time as a Unix timestamp in milliseconds.</p>
 </div><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/ITimer.html">ITimer</a>.<a href="../interfaces/ITimer.html#timestamp">timestamp</a></p>
 <ul>
@@ -241,7 +241,7 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="timezone"><code class="tsd-tag">Optional</code><span>timezone</span><a href="#timezone" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">timezone</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
-<div class="tsd-comment tsd-typography"><p>Zone the expression is read in, null for the process zone.</p>
+<div class="tsd-comment tsd-typography"><p>Time zone for the cron expression, or null for the process time zone.</p>
 </div><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/ITimer.html">ITimer</a>.<a href="../interfaces/ITimer.html#timezone">timezone</a></p>
 <ul>
@@ -249,7 +249,7 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="vars"><code class="tsd-tag">Optional</code><span>vars</span><a href="#vars" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">vars</span><span class="tsd-signature-symbol">?:</span> <a href="../interfaces/IPersistedVars.html" class="tsd-signature-type tsd-kind-interface">IPersistedVars</a></div>
-<div class="tsd-comment tsd-typography"><p>Variables at scheduling time, the serializable ones.</p>
+<div class="tsd-comment tsd-typography"><p>Serializable variables captured when the timer was scheduled.</p>
 </div><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/ITimer.html">ITimer</a>.<a href="../interfaces/ITimer.html#vars">vars</a></p>
 <ul>
@@ -257,8 +257,8 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="version"><code class="tsd-tag">Optional</code><span>version</span><a href="#version" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">version</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">null</span></div>
-<div class="tsd-comment tsd-typography"><p>Variable schema this row was written under.
-Null predates it and means v0.</p>
+<div class="tsd-comment tsd-typography"><p>Variable schema version used to store this timer.
+A null version identifies legacy records using version 0.</p>
 </div><aside class="tsd-sources">
 <p>Implementation of <a href="../interfaces/ITimer.html">ITimer</a>.<a href="../interfaces/ITimer.html#version">version</a></p>
 <ul>
@@ -266,14 +266,14 @@ Null predates it and means v0.</p>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="max_id_length"><code class="tsd-tag">Static</code> <code class="tsd-tag">Readonly</code><span>MAX_<wbr/>ID_<wbr/>LENGTH</span><a href="#max_id_length" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">MAX_ID_LENGTH</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">255</span></div>
-<div class="tsd-comment tsd-typography"><p>Primary keys are <code>varchar(255)</code> on mysql, and a longer id is rejected.</p>
+<div class="tsd-comment tsd-typography"><p>Maximum ID length supported by the MySQL <code>varchar(255)</code> primary key.</p>
 </div><aside class="tsd-sources">
 <ul>
 <li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L155" class="external" target="_blank">src/structures/Timer.ts:155</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="schema_version"><code class="tsd-tag">Static</code> <code class="tsd-tag">Readonly</code><span>SCHEMA_<wbr/>VERSION</span><a href="#schema_version" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">SCHEMA_VERSION</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">1</span><span class="tsd-signature-symbol"> = VARS_SCHEMA_VERSION</span></div>
-<div class="tsd-comment tsd-typography"><p>Variable schema this build writes.</p>
+<div class="tsd-comment tsd-typography"><p>Variable schema version used for new records.</p>
 </div><aside class="tsd-sources">
 <ul>
 <li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L150" class="external" target="_blank">src/structures/Timer.ts:150</a></li></ul></aside></section></section></details>
@@ -286,101 +286,101 @@ Null predates it and means v0.</p>
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="advance-1"><span class="tsd-kind-call-signature">advance</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <a href="" class="tsd-signature-type tsd-kind-class">Timer</a><a href="#advance-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Steps whole ticks into the future, keeping the phase. A slow run shifts by ticks, not by itself.</p>
+<div class="tsd-comment tsd-typography"><p>Advances by whole ticks to preserve the original schedule even after a slow run.</p>
 </div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">Timer</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L410" class="external" target="_blank">src/structures/Timer.ts:410</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L411" class="external" target="_blank">src/structures/Timer.ts:411</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="iscron"><span>is<wbr/>Cron</span><a href="#iscron" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="iscron-1"><span class="tsd-kind-call-signature">isCron</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <span class="tsd-kind-parameter">this</span> <span class="tsd-signature-keyword">is</span> <a href="" class="tsd-signature-type tsd-kind-class">Timer</a> <span class="tsd-signature-symbol">&amp;</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">cron</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">}</span><a href="#iscron-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Whether it keeps to an expression rather than a gap.</p>
+<div class="tsd-comment tsd-typography"><p>Whether the timer uses a cron expression.</p>
 </div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-kind-parameter">this</span> <span class="tsd-signature-keyword">is</span> <a href="" class="tsd-signature-type tsd-kind-class">Timer</a> <span class="tsd-signature-symbol">&amp;</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">cron</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">}</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L320" class="external" target="_blank">src/structures/Timer.ts:320</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L317" class="external" target="_blank">src/structures/Timer.ts:317</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="isoverdue"><span>is<wbr/>Overdue</span><a href="#isoverdue" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="isoverdue-1"><span class="tsd-kind-call-signature">isOverdue</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><a href="#isoverdue-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Whether it came due while the app was down.</p>
+<div class="tsd-comment tsd-typography"><p>Returns true when the deadline has arrived and the timer is not paused.</p>
 </div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">boolean</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L380" class="external" target="_blank">src/structures/Timer.ts:380</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L381" class="external" target="_blank">src/structures/Timer.ts:381</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="ispaused"><span>is<wbr/>Paused</span><a href="#ispaused" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="ispaused-1"><span class="tsd-kind-call-signature">isPaused</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><a href="#ispaused-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Whether it is on hold, neither running nor falling behind.</p>
+<div class="tsd-comment tsd-typography"><p>Whether the timer is paused.</p>
 </div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">boolean</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L327" class="external" target="_blank">src/structures/Timer.ts:327</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L324" class="external" target="_blank">src/structures/Timer.ts:324</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="missedticks"><span>missed<wbr/>Ticks</span><a href="#missedticks" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="missedticks-1"><span class="tsd-kind-call-signature">missedTicks</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">limit</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><a href="#missedticks-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Ticks elapsed since it was last due. Always 0 for timeouts, they fire once.</p>
+<div class="tsd-comment tsd-typography"><p>Counts missed occurrences including the due tick. Paused timers and timeouts return zero.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
 <li><span><span class="tsd-kind-parameter">limit</span>: <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol"> = Infinity</span></span>
-<div class="tsd-comment tsd-typography"><p>Most worth counting. A cron counts them one by one.</p>
+<div class="tsd-comment tsd-typography"><p>Cron replay limit. Counting stops after the first occurrence beyond this limit.</p>
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">number</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L389" class="external" target="_blank">src/structures/Timer.ts:389</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L390" class="external" target="_blank">src/structures/Timer.ts:390</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="overdueby"><span>overdue<wbr/>By</span><a href="#overdueby" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="overdueby-1"><span class="tsd-kind-call-signature">overdueBy</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><a href="#overdueby-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>How long past due it is, 0 when not yet.</p>
+<div class="tsd-comment tsd-typography"><p>Milliseconds past the deadline, or zero for paused timers and timers that are not overdue.</p>
 </div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">number</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L372" class="external" target="_blank">src/structures/Timer.ts:372</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L373" class="external" target="_blank">src/structures/Timer.ts:373</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="schedulenext"><span>schedule<wbr/>Next</span><a href="#schedulenext" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="schedulenext-1"><span class="tsd-kind-call-signature">scheduleNext</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <a href="" class="tsd-signature-type tsd-kind-class">Timer</a><a href="#schedulenext-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Pushes the due time a full duration out, dropping the phase. For an abandoned tick.</p>
+<div class="tsd-comment tsd-typography"><p>Schedules the next cron match or starts a full delay from now after a skipped tick.</p>
 </div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">Timer</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L402" class="external" target="_blank">src/structures/Timer.ts:402</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L403" class="external" target="_blank">src/structures/Timer.ts:403</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="timeleft"><span>time<wbr/>Left</span><a href="#timeleft" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="timeleft-1"><span class="tsd-kind-call-signature">timeLeft</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><a href="#timeleft-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Time left before it is due.</p>
+<div class="tsd-comment tsd-typography"><p>Returns the remaining delay in milliseconds, frozen while paused and clamped to zero.</p>
 </div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">number</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L364" class="external" target="_blank">src/structures/Timer.ts:364</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L366" class="external" target="_blank">src/structures/Timer.ts:366</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="from"><code class="tsd-tag">Static</code><span>from</span><a href="#from" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="from-1"><span class="tsd-kind-call-signature">from</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">data</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/ITimer.html" class="tsd-signature-type tsd-kind-interface">ITimer</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="" class="tsd-signature-type tsd-kind-class">Timer</a><a href="#from-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Rebuilds a timer from a stored row, for a backend that hands back plain data. Folds a pre-2.0.0 <code>hostID</code> into <code>authorID</code>.</p>
+<div class="tsd-comment tsd-typography"><p>Restores a timer from a plain record and maps the legacy <code>hostID</code> field from versions before 2.0.0 to <code>authorID</code>.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
@@ -390,7 +390,7 @@ Null predates it and means v0.</p>
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">Timer</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L335" class="external" target="_blank">src/structures/Timer.ts:335</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L332" class="external" target="_blank">src/structures/Timer.ts:332</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="idof"><code class="tsd-tag">Static</code><span>id<wbr/>Of</span><a href="#idof" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -402,52 +402,42 @@ Null predates it and means v0.</p>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">kind</span>: <a href="../enums/TimerKind.html" class="tsd-signature-type tsd-kind-enum">TimerKind</a></span>
-<div class="tsd-comment tsd-typography"><p>Timer kind.</p>
-</div></li>
-<li><span><span class="tsd-kind-parameter">name</span>: <span class="tsd-signature-type">string</span></span>
-<div class="tsd-comment tsd-typography"><p>Timer name.</p>
-</div></li></ul></div>
+<li><span><span class="tsd-kind-parameter">kind</span>: <a href="../enums/TimerKind.html" class="tsd-signature-type tsd-kind-enum">TimerKind</a></span></li>
+<li><span><span class="tsd-kind-parameter">name</span>: <span class="tsd-signature-type">string</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">string</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L349" class="external" target="_blank">src/structures/Timer.ts:349</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L344" class="external" target="_blank">src/structures/Timer.ts:344</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="maxnamelength"><code class="tsd-tag">Static</code><span>max<wbr/>Name<wbr/>Length</span><a href="#maxnamelength" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="maxnamelength-1"><span class="tsd-kind-call-signature">maxNameLength</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">kind</span><span class="tsd-signature-symbol">:</span> <a href="../enums/TimerKind.html" class="tsd-signature-type tsd-kind-enum">TimerKind</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><a href="#maxnamelength-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Longest usable name, since the id carries the kind too.</p>
+<div class="tsd-comment tsd-typography"><p>Maximum name length after accounting for the kind and separator in the primary key.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">kind</span>: <a href="../enums/TimerKind.html" class="tsd-signature-type tsd-kind-enum">TimerKind</a></span>
-<div class="tsd-comment tsd-typography"><p>Timer kind.</p>
-</div></li></ul></div>
+<li><span><span class="tsd-kind-parameter">kind</span>: <a href="../enums/TimerKind.html" class="tsd-signature-type tsd-kind-enum">TimerKind</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">number</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L357" class="external" target="_blank">src/structures/Timer.ts:357</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L359" class="external" target="_blank">src/structures/Timer.ts:359</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="stub"><code class="tsd-tag">Static</code><span>stub</span><a href="#stub" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="stub-1"><span class="tsd-kind-call-signature">stub</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">kind</span><span class="tsd-signature-symbol">:</span> <a href="../enums/TimerKind.html" class="tsd-signature-type tsd-kind-enum">TimerKind</a><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">name</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="" class="tsd-signature-type tsd-kind-class">Timer</a><a href="#stub-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>A timer with nothing but its identity, for reporting one that is already gone.</p>
+<div class="tsd-comment tsd-typography"><p>Creates an identity-only timer for events after the original record is gone.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">kind</span>: <a href="../enums/TimerKind.html" class="tsd-signature-type tsd-kind-enum">TimerKind</a></span>
-<div class="tsd-comment tsd-typography"><p>Timer kind.</p>
-</div></li>
-<li><span><span class="tsd-kind-parameter">name</span>: <span class="tsd-signature-type">string</span></span>
-<div class="tsd-comment tsd-typography"><p>Timer name.</p>
-</div></li></ul></div>
+<li><span><span class="tsd-kind-parameter">kind</span>: <a href="../enums/TimerKind.html" class="tsd-signature-type tsd-kind-enum">TimerKind</a></span></li>
+<li><span><span class="tsd-kind-parameter">name</span>: <span class="tsd-signature-type">string</span></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">Timer</a></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L301" class="external" target="_blank">src/structures/Timer.ts:301</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/structures/Timer.ts#L298" class="external" target="_blank">src/structures/Timer.ts:298</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

@@ -1,10 +1,11 @@
-import { TimerEventHandler, runCommands } from "../managers"
+import { TimerEventHandler } from "../handlers"
+import { runCommands } from "../functions/runCommands"
 
 export default new TimerEventHandler({
     name: "timerFire",
     version: "1.3.0",
-    description: "Triggered when a timer's code runs: a timeout going off, an interval ticking, or a cron coming round",
-    listener(environment) {
-        runCommands(this, "timerFire", environment)
+    description: "This event is fired when a timeout, interval or cron timer runs its code",
+    listener(payload) {
+        runCommands(this, "timerFire", payload)
     },
 })

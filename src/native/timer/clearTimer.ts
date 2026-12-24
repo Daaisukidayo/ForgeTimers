@@ -1,5 +1,5 @@
 import { ArgType, NativeFunction } from "@tryforge/forgescript"
-import { ForgeTimers, TimerKind } from "../.."
+import { TimerKind } from "../../structures"
 
 export default new NativeFunction({
     name: "$clearTimer",
@@ -27,7 +27,7 @@ export default new NativeFunction({
     ],
     output: ArgType.Boolean,
     async execute(ctx, [kind, name]) {
-        const manager = ForgeTimers.of(ctx.client).timersManager
+        const manager = ctx.client.timers
         const { cleared, forgotten } = await manager.stop(kind, name)
 
         return this.success(cleared || forgotten)

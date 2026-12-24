@@ -2,10 +2,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ForgeDBStore = exports.MongoTimerSchema = exports.TimerSchema = void 0;
 const forge_db_1 = require("@tryforge/forge.db");
+const migration_1 = require("../../functions/migration");
 const typeorm_1 = require("typeorm");
 const Timer_1 = require("../Timer");
-const logger_1 = require("../../functions/logger");
-/** Epoch ms overflows int32 on mysql and postgres, hence bigint */
+const Logger_1 = require("../@internal/Logger");
+/** Unix timestamps in milliseconds exceed the 32-bit integer range in MySQL and PostgreSQL. */
 const numeric = {
     to: (value) => value,
     from: (value) => (value === null || value === undefined ? value : Number(value)),
@@ -50,14 +51,24 @@ exports.MongoTimerSchema = new typeorm_1.EntitySchema({
         hostID: { type: "varchar", nullable: true },
     },
 });
-/** Keeps timers in whatever database ForgeDB already uses, be it sqlite, postgres, mysql or mongodb */
+const copies = new typeorm_1.EntitySchema({
+    name: "TimerCopy",
+    tableName: "timer_copy",
+    columns: { id: { type: String, primary: true }, pending: { type: Boolean, default: false } },
+});
+const mongoCopies = new typeorm_1.EntitySchema({
+    name: "MongoTimerCopy",
+    tableName: "timer_copy",
+    columns: { id: { type: String, objectId: true, primary: true }, pending: { type: Boolean } },
+});
+/** Stores timers in the SQLite, PostgreSQL, MySQL or MongoDB database configured for ForgeDB. */
 class ForgeDBStore extends forge_db_1.DataBaseManager {
     database = "timers.db";
     entityManager = {
-        sqlite: [exports.TimerSchema],
-        mongodb: [exports.MongoTimerSchema],
-        mysql: [exports.TimerSchema],
-        postgres: [exports.TimerSchema],
+        sqlite: [exports.TimerSchema, copies],
+        mongodb: [exports.MongoTimerSchema, mongoCopies],
+        mysql: [exports.TimerSchema, copies],
+        postgres: [exports.TimerSchema, copies],
     };
     connecting;
     source;
@@ -68,74 +79,239 @@ class ForgeDBStore extends forge_db_1.DataBaseManager {
     }
     async init() {
         this.source = await this.connecting;
-        // forge.db caches DataSources for the whole process and hands back destroyed ones
+        // The ForgeDB cache can return a closed DataSource
         if (!this.source.isInitialized)
             await this.source.initialize();
-        const type = this.type ?? "sqlite";
-        this.entity = this.entityManager[type === "better-sqlite3" ? "sqlite" : type][0];
-        if (type === "sqlite" || type === "better-sqlite3")
-            await this.useWriteAheadLog();
+        const driver = this.type ?? "better-sqlite3";
+        const key = driver === "better-sqlite3" ? "sqlite" : driver;
+        this.entity = this.entityManager[key][0];
+        if (key === "sqlite")
+            await this.enableWAL();
     }
-    async useWriteAheadLog() {
+    async enableWAL() {
         try {
             await this.source.query("PRAGMA journal_mode = WAL");
         }
         catch (err) {
-            // a network share or a read-only folder refuses it
-            logger_1.Logger.warn(`Could not put ${this.database} in write-ahead mode: ${err instanceof Error ? err.message : String(err)}`);
+            // Network shares and read-only directories may reject this setting
+            Logger_1.Logger.warn(`Could not put ${this.database} in write-ahead mode: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+    async upgrade() {
+        if (this.source.options.type === "better-sqlite3") {
+            // On Node.js 22, half an emoji reached SQLite unchanged, and no parameter matches such an ID.
+            // GLOB reads that half as U+FFFD. The characters removed first are valid and would match as well
+            const rest = "replace(replace(replace(id, '\ufffd', ''), '\ufffe', ''), '\uffff', '')";
+            await this.source.query(`UPDATE timer SET id = '\ufffd' || rowid WHERE ${rest} GLOB '*\ufffd*'`);
+        }
+        // In reverse, the copy that an older version saved after a restart comes first and replaces the original
+        for (const old of (await this.getAll()).reverse()) {
+            const id = Timer_1.Timer.idOf(old.kind, old.name);
+            const name = Timer_1.Timer.storable(old.name);
+            // MongoDB can hold documents that are not timers. An update without an ID would change all of them
+            if (!old.id || !old.name || name === old.name)
+                continue;
+            const other = id === old.id ? null : await this.get(old.kind, name);
+            if (other && other.timestamp >= old.timestamp) {
+                await this.timerRepository.delete({ id: old.id });
+                continue;
+            }
+            if (other)
+                await this.timerRepository.delete({ id, timestamp: other.timestamp });
+            // Another process may have renamed or finished this timer already, so this must not add a record
+            await this.timerRepository.update({ id: old.id }, { id, name });
         }
     }
     async destroy() {
         if (this.source?.isInitialized)
             await this.source.destroy();
     }
-    get repository() {
+    get timerRepository() {
         return this.source.getRepository(this.entity);
     }
-    /**
-     * Mongo rows from before 2.0.0 keep the author under hostID. Mongo can't alias a column, it gets read here.
-     * @param timer Row as read, or null.
-     */
-    static fold(timer) {
-        const row = timer;
-        if (!row)
-            return timer;
-        if (row.authorID == null)
-            row.authorID = row.hostID ?? null;
-        delete row.hostID;
-        return timer;
+    mongoRows(filter) {
+        return this.source.getMongoRepository(Timer_1.MongoTimer).createCursor(filter);
+    }
+    static fromMongo({ _id, ...row }) {
+        // The constructor would give legacy documents the current variable schema version
+        return Object.assign(Timer_1.Timer.from(row), { mongoId: _id });
     }
     async get(kind, name) {
-        return ForgeDBStore.fold((await this.repository.findOneBy({ id: Timer_1.Timer.idOf(kind, name) })));
+        const id = Timer_1.Timer.idOf(kind, name);
+        if (this.type === "mongodb") {
+            const row = await this.mongoRows({ id }).limit(1).next();
+            return row ? ForgeDBStore.fromMongo(row) : null;
+        }
+        return this.timerRepository.findOneBy({ id });
     }
     async getAll() {
-        return (await this.repository.find()).map((timer) => ForgeDBStore.fold(timer));
+        if (this.type === "mongodb")
+            return (await this.mongoRows({}).toArray()).map(ForgeDBStore.fromMongo);
+        return this.timerRepository.find();
     }
     async getAllOf(kind) {
-        return (await this.repository.findBy({ kind })).map((timer) => ForgeDBStore.fold(timer));
+        if (this.type === "mongodb")
+            return (await this.mongoRows({ kind }).toArray()).map(ForgeDBStore.fromMongo);
+        return this.timerRepository.findBy({ kind });
     }
-    async set(timer) {
+    async count(kind) {
+        const filter = kind ? { kind } : {};
+        if (this.type === "mongodb")
+            return this.source.getMongoRepository(Timer_1.MongoTimer).countDocuments(filter);
+        return this.timerRepository.countBy(filter);
+    }
+    async set(timer, insertOnly = false) {
+        // TypeORM skips undefined fields when replacing a row
+        const row = Object.assign(Object.create(Object.getPrototypeOf(timer)), timer, {
+            args: timer.args ?? null,
+            vars: timer.vars ?? null,
+        });
+        if (insertOnly) {
+            if (this.type === "mongodb") {
+                const repo = this.source.getMongoRepository(Timer_1.MongoTimer);
+                await repo.createCollectionIndex({ id: 1 }, { unique: true });
+                const result = await repo.insertOne({ ...row });
+                if (!result.acknowledged)
+                    throw new Error(`MongoDB did not confirm the insert of "${row.id}".`);
+            }
+            else {
+                await this.timerRepository.insert(row);
+            }
+            return;
+        }
         if (this.type === "mongodb") {
             const existing = await this.get(timer.kind, timer.name);
             if (existing) {
-                // has to be an object
-                await this.repository.update({ id: existing.id }, timer);
+                // Legacy documents also carry the author under hostID
+                const update = { ...row, hostID: null };
+                delete update.mongoId;
+                delete update._id;
+                const { raw } = await this.timerRepository.update({ id: existing.id }, update);
+                // An unchanged document still matches even when modifiedCount is zero
+                if (!raw?.acknowledged || raw.matchedCount === 0)
+                    throw new Error(`MongoDB did not confirm the update of "${existing.id}".`);
                 return;
             }
         }
-        await this.repository.save(timer);
+        await this.timerRepository.save(row);
     }
-    async delete(kind, name) {
-        const result = await this.repository.delete({ id: Timer_1.Timer.idOf(kind, name) });
+    async delete(kind, name, expected) {
+        const id = Timer_1.Timer.idOf(kind, name);
+        if (expected)
+            return { affected: id === expected.id ? Number(await this.changeIfUnchanged(expected)) : 0 };
+        const result = await this.timerRepository.delete({ id });
         return { affected: result.affected ?? 0 };
     }
-    async wipe() {
-        // mongo inherits deleteAll from the sql manager, where it builds a query it cannot run
+    async restoreIfUnchanged(expected, previous) {
+        return expected.id === previous.id && this.changeIfUnchanged(expected, previous);
+    }
+    async changeIfUnchanged(expected, previous) {
+        const { id } = expected;
         if (this.type === "mongodb") {
-            await this.repository.deleteMany({});
+            const repo = this.source.getMongoRepository(Timer_1.MongoTimer);
+            const row = await this.mongoRows({ id }).limit(1).next();
+            if (!row || !(0, migration_1.sameTimer)(expected, ForgeDBStore.fromMongo(row)))
+                return false;
+            // Include missing fields in the comparison by matching the entire BSON document
+            const filter = { _id: row._id, $expr: { $eq: ["$$ROOT", { $literal: row }] } };
+            if (previous) {
+                const replacement = { ...previous };
+                delete replacement.mongoId;
+                const result = await repo.replaceOne(filter, replacement);
+                return result.acknowledged && result.matchedCount === 1;
+            }
+            const result = await repo.deleteOne(filter);
+            return result.acknowledged && result.deletedCount === 1;
+        }
+        if (this.type !== "mysql" && this.type !== "postgres") {
+            // SQLite connections can share a transaction, so match the snapshot in the write itself
+            const repo = this.source.getRepository(Timer_1.Timer);
+            const query = previous
+                ? repo
+                    .createQueryBuilder()
+                    .update()
+                    .set(previous)
+                : repo.createQueryBuilder().delete();
+            for (const column of repo.metadata.columns) {
+                const value = this.source.driver.preparePersistentValue(column.getEntityValue(expected) ?? null, column);
+                query.andWhere(`"${column.databaseName}" IS :${column.propertyName}`, { [column.propertyName]: value });
+            }
+            return (await query.execute()).affected === 1;
+        }
+        return this.source.transaction(async (manager) => {
+            const repo = manager.getRepository(Timer_1.Timer);
+            const current = await repo.findOne({ where: { id }, lock: { mode: "pessimistic_write" } });
+            if (!(0, migration_1.sameTimer)(expected, current))
+                return false;
+            if (previous)
+                return (await repo.update({ id }, previous)).affected === 1;
+            return (await repo.delete({ id })).affected === 1;
+        });
+    }
+    async flush() {
+        // Only SQLite in write-ahead mode delays this until the next checkpoint
+        if (this.source.options.type === "better-sqlite3")
+            await this.source.query("PRAGMA wal_checkpoint(FULL)");
+    }
+    async hasCopy(id, pending = false) {
+        if (this.type === "mongodb") {
+            const copy = await this.source
+                .getMongoRepository(mongoCopies)
+                .createCursor({ _id: id })
+                .next();
+            return !!copy && (copy.pending === true) === pending;
+        }
+        return this.source.getRepository(copies).existsBy({ id, pending });
+    }
+    async beginCopy(id) {
+        if (this.type === "mongodb") {
+            const result = await this.source
+                .getMongoRepository(mongoCopies)
+                .updateOne({ _id: id }, { $setOnInsert: { pending: true } }, { upsert: true });
+            if (!result.acknowledged)
+                throw new Error("MongoDB did not confirm the pending migration record.");
+        }
+        else {
+            await this.source
+                .getRepository(copies)
+                .createQueryBuilder()
+                .insert()
+                .values({ id, pending: true })
+                .orIgnore()
+                .execute();
+        }
+    }
+    async recordCopy(id) {
+        if (this.type === "mongodb") {
+            const result = await this.source
+                .getMongoRepository(mongoCopies)
+                .updateOne({ _id: id }, { $set: { pending: false } }, { upsert: true });
+            if (!result.acknowledged)
+                throw new Error("MongoDB did not confirm the migration record.");
+        }
+        else {
+            await this.source.getRepository(copies).upsert({ id, pending: false }, ["id"]);
+        }
+    }
+    async forgetCopy(id) {
+        if (this.type === "mongodb") {
+            const result = await this.source.getMongoRepository(mongoCopies).deleteOne({ _id: id });
+            if (!result.acknowledged)
+                throw new Error("MongoDB did not confirm deletion of the migration record.");
+        }
+        else {
+            await this.source.getRepository(copies).delete({ id });
+        }
+    }
+    async wipe() {
+        // The inherited SQL deleteAll method generates a query MongoDB cannot execute
+        if (this.type === "mongodb") {
+            const result = await this.timerRepository.deleteMany({});
+            if (!result.acknowledged)
+                throw new Error("MongoDB did not confirm deletion of the timers.");
             return;
         }
-        await this.repository.deleteAll();
+        await this.timerRepository.deleteAll();
     }
 }
 exports.ForgeDBStore = ForgeDBStore;

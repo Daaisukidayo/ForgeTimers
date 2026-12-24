@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { Context, FunctionManager, NativeFunction } from "@tryforge/forgescript"
+import { Compiler, Context, FunctionManager, Logger, NativeFunction } from "@tryforge/forgescript"
+import type { IPersistedLocalFunction } from "../structures"
 import {
     Database,
     marked,
@@ -18,7 +19,7 @@ let harness: TestHarness
 
 useHarness((booted) => (harness = booted))
 
-/** What a tick wrote down, in the order the ticks ran. */
+/** Values recorded by each tick in execution order. */
 const ticks = () => marks.filter((mark) => mark.startsWith("saw:"))
 
 describe("what a timer writes to its own variables", () => {
@@ -66,6 +67,49 @@ describe("what a timer writes to its own variables", () => {
 
         const row = await Database.get(TimerKind.interval, "beat")
         assert.equal(row!.vars!.keywords!.note, "before", "the stored snapshot was written over by a tick")
+    })
+})
+
+describe("the local functions of a restored interval", () => {
+    const tickThrice = async (code: string, localFunctions: Record<string, IPersistedLocalFunction>) => {
+        await persist(
+            new Timer({
+                name: "beat",
+                kind: TimerKind.interval,
+                code,
+                duration: 50,
+                channelID: "chan-1",
+                vars: { localFunctions },
+            }),
+            Date.now() - 1000
+        )
+        await harness.ready()
+
+        assert.ok(await waitFor(() => ticks().length >= 3), "the restored interval never ticked enough to tell")
+        harness.disarm()
+    }
+
+    it("are compiled once, not on every tick", async (t) => {
+        const compile = t.mock.method(Compiler, "compile")
+        const warn = t.mock.method(Logger, "warn", () => undefined)
+        t.mock.method(Logger, "error", () => undefined)
+
+        await tickThrice("$callLocalFunction[greet;you]", {
+            greet: { code: "$testMark[saw:$env[name]]", args: ["name"] },
+            broken: { code: "$if[", args: [] },
+        })
+
+        const compiled = compile.mock.calls.map((call) => call.arguments[0])
+        assert.deepEqual(compiled, ["$callLocalFunction[greet;you]", "$testMark[saw:$env[name]]", "$if["])
+        assert.equal(warn.mock.callCount(), 1, "it repeated the warning about the broken one")
+    })
+
+    it("are not changed by an earlier tick", async () => {
+        await tickThrice("$callLocalFunction[greet]$localFunction[greet;$testMark[saw:after]]", {
+            greet: { code: "$testMark[saw:before]", args: [] },
+        })
+
+        assert.deepEqual(ticks().slice(0, 3), ["saw:before", "saw:before", "saw:before"])
     })
 })
 

@@ -5,6 +5,7 @@ import {
     GapKind,
     marks,
     persist,
+    patchDatabase,
     run,
     TestHarness,
     Timer,
@@ -27,6 +28,28 @@ const stored = (kind: GapKind, duration: number, dueIn: number, name = "n") =>
     persist(new Timer({ name, kind, code: `$testMark[${name}]`, duration, channelID: "chan-1" }), Date.now() + dueIn)
 
 describe("restoring timeouts", () => {
+    it("ignores a row cancelled while the startup read was pending", async () => {
+        await stored(TimerKind.timeout, 1000, -50)
+        patchDatabase("getAll", (real) => async () => {
+            const rows = await real()
+            await harness.ext.timersManager.stop(TimerKind.timeout, "n")
+            return rows
+        })
+        await harness.ready()
+        assert.deepEqual(marks, [])
+        assert.equal(harness.client.timeouts.has("n"), false)
+    })
+
+    it("keeps the handle when a pause cannot be saved", async () => {
+        await stored(TimerKind.timeout, 60_000, 60_000)
+        await harness.ready()
+        patchDatabase("set", () => async () => {
+            throw new Error("write failed")
+        })
+        assert.equal(await harness.ext.timersManager.pause(TimerKind.timeout, "n"), false)
+        assert.ok(harness.client.timeouts.has("n"))
+    })
+
     it("re-arms one that is not due yet and keeps its record", async () => {
         await stored(TimerKind.timeout, 3_600_000, 60_000)
         await harness.ready()
@@ -168,11 +191,43 @@ describe("restoring intervals", () => {
     })
 })
 
+it("resumes a late interval even if its new deadline cannot be saved", async () => {
+    configure({}, { maxOverdue: 1000 })
+    await stored(TimerKind.interval, 60_000, -30_000)
+    patchDatabase("set", () => async () => {
+        throw new Error("database is locked")
+    })
+    await harness.ready()
+
+    assert.ok(harness.client.intervals.has("n"), "one failed write silenced it until the next restart")
+    assert.deepEqual(marks, [])
+})
+
+describe("a name being scheduled while startup reads the old record", () => {
+    for (const kind of [TimerKind.interval, TimerKind.timeout] as const) {
+        it(`keeps the new ${kind} rather than the late one it replaces`, async () => {
+            configure({ maxOverdue: 1000 }, { maxOverdue: 1000 })
+            await stored(kind, 60_000, -30_000)
+            patchDatabase("set", (real) => async (timer) => {
+                await new Promise((resolve) => setTimeout(resolve, 100))
+                return real(timer)
+            })
+            const native = kind === TimerKind.interval ? "$setInterval" : "$setTimeout"
+            const scheduled = run(harness, `${native}[$testMark[new];1h;n]`)
+            await new Promise((resolve) => setTimeout(resolve, 20))
+            await Promise.all([harness.ready(), scheduled])
+
+            assert.equal((await Database.get(kind, "n"))?.code, "$testMark[new]")
+            assert.ok(harness.ext.timersManager.isLive(kind, "n"))
+        })
+    }
+})
+
 describe("a name that is already live", () => {
     it("is left to the timer holding it, row and all", async () => {
         await run(harness, "$setTimeout[$testMark[live];3600000;n]")
 
-        // straight into the database, or scheduling would just overwrite the row under test
+        // Insert the record directly to prevent scheduling from overwriting it
         const stale = new Timer({
             name: "n",
             kind: TimerKind.timeout,
@@ -191,6 +246,16 @@ describe("a name that is already live", () => {
 })
 
 describe("the stored schema", () => {
+    it("keeps a row with malformed variables and restores the remaining timers", async () => {
+        const bad = await stored(TimerKind.timeout, 1000, -1000, "bad")
+        bad.vars = { environment: { count: { $forge: "bigint", value: "invalid" } } }
+        await Database.set(bad)
+        await stored(TimerKind.timeout, 1000, -1000, "good")
+        await harness.ready()
+        assert.deepEqual(marks, ["good"])
+        assert.ok(await Database.get(TimerKind.timeout, "bad"))
+    })
+
     it("leaves a row written by a newer build alone", async () => {
         const timer = await stored(TimerKind.timeout, 3_600_000, -60_000)
         timer.version = Timer.SCHEMA_VERSION + 1
@@ -245,7 +310,7 @@ describe("the stored schema", () => {
         )
     })
 
-    // nothing writes this kind today, the row stands in for one a later build adds
+    // Simulate an unknown timer kind from a newer release
     it("leaves a kind this build has no map for alone", async () => {
         const future = new Timer({
             name: "later",

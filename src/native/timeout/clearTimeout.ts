@@ -1,10 +1,10 @@
 import { ArgType, NativeFunction } from "@tryforge/forgescript"
-import { ForgeTimers, TimerKind } from "../.."
+import { TimerKind } from "../../structures"
 
 export default new NativeFunction({
     name: "$clearTimeout",
     version: "1.0.0",
-    description: "Clears an active timeout, returns bool",
+    description: "Clears a running or paused timeout, returns bool",
     aliases: ["$stopTimeout", "$deleteTimeout"],
     unwrap: true,
     brackets: true,
@@ -19,7 +19,7 @@ export default new NativeFunction({
     ],
     output: ArgType.Boolean,
     async execute(ctx, [name]) {
-        const manager = ForgeTimers.of(ctx.client).timersManager
+        const manager = ctx.client.timers
         const { cleared, forgotten } = await manager.stop(TimerKind.timeout, name)
         return this.success(cleared || forgotten)
     },

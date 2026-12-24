@@ -5,6 +5,7 @@
     "gitRevision": "dev",
     "sourceLinkTemplate": "https://github.com/Daaisukidayo/ForgeTimers/blob/{gitRevision}/{path}#L{line}",
     "excludeInternal": true,
+    "treatWarningsAsErrors": true,
     "sourceLinkExternal": true,
     "markdownLinkExternal": true,
     "hideGenerator": true,

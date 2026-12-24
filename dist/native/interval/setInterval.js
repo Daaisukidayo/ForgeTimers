@@ -1,15 +1,14 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 const forgescript_1 = require("@tryforge/forgescript");
-const __1 = require("../..");
-const structures_1 = require("../../structures");
-const schedule_1 = require("../../functions/schedule");
+const Timer_1 = require("../../structures/Timer");
+const longTimers_1 = require("../../functions/longTimers");
 const overrides_1 = require("../../functions/overrides");
-const scheduling_1 = require("../../functions/scheduling");
+const scheduleTimer_1 = require("../../functions/scheduleTimer");
 exports.default = new forgescript_1.NativeFunction({
     name: "$setInterval",
     version: "1.0.0",
-    description: "Executes code after given duration until canceled",
+    description: "Executes code at the given interval until canceled",
     unwrap: false,
     brackets: true,
     args: [
@@ -25,14 +24,14 @@ exports.default = new forgescript_1.NativeFunction({
             description: "How long to wait for before running this code",
             rest: false,
             type: forgescript_1.ArgType.Time,
-            check: Number.isFinite,
+            check: (ms) => (0, longTimers_1.normalizeDelay)(ms) !== undefined,
         },
         {
             name: "name",
             description: "The name for this interval",
             rest: false,
             type: forgescript_1.ArgType.String,
-            check: (0, scheduling_1.nameFits)(__1.TimerKind.interval),
+            check: (0, scheduleTimer_1.nameFits)(Timer_1.TimerKind.interval),
         },
         {
             name: "persist",
@@ -42,21 +41,21 @@ exports.default = new forgescript_1.NativeFunction({
         },
         {
             name: "maxOverdue",
-            description: "How stale a missed tick may be on startup before it is skipped, overriding intervalConfig",
+            description: "The maximum delay in milliseconds before startup skips all missed ticks, leave empty to use intervalConfig",
             rest: false,
             type: forgescript_1.ArgType.Time,
             check: (ms) => ms >= 0,
         },
         {
             name: "restoredTicksLimit",
-            description: "How many ticks missed while down to replay on startup, overriding intervalConfig",
+            description: "The maximum number of missed ticks to replay on startup, leave empty to use intervalConfig",
             rest: false,
             type: forgescript_1.ArgType.Number,
             check: (limit) => limit >= 0,
         },
         {
             name: "data",
-            description: "Anything to keep with this interval, read back with $timerData[data]",
+            description: "The data to store with this interval, available through $timerData[data]",
             rest: false,
             type: forgescript_1.ArgType.String,
         },
@@ -67,33 +66,17 @@ exports.default = new forgescript_1.NativeFunction({
         if (!this["isValidReturnType"](rt))
             return rt;
         const [time, name, persist, maxOverdue, restoredTicksLimit, data] = args;
-        const invalid = (0, scheduling_1.schedulingError)(this, ctx, code);
+        const invalid = (0, scheduleTimer_1.schedulingError)(this, ctx, code);
         if (invalid)
             return invalid;
-        const duration = time || 0;
-        const { runtime, run, carries } = (0, structures_1.snapshotRunner)(ctx, (tick) => this["resolveCode"](tick, tick.watch(code)).catch(ctx.noop));
-        const timer = new __1.Timer({
-            ...(0, scheduling_1.originOf)(ctx),
+        const duration = (0, longTimers_1.normalizeDelay)(time ?? 0);
+        await (0, scheduleTimer_1.scheduleTimer)(ctx, this, code, {
             name: name || "",
-            kind: __1.TimerKind.interval,
-            code: code.rawValue,
+            kind: Timer_1.TimerKind.interval,
             duration,
             config: (0, overrides_1.overridesOf)({ persist, maxOverdue, restoredTicksLimit }),
             data: data || null,
-            // only a record needs them, and it warns about the ones it cannot keep
-            vars: name ? (0, structures_1.snapshotVars)(runtime, this.fn.name) : undefined,
         });
-        // an unnamed one has no record for its code to read, only the data it was given
-        if (name || data)
-            carries(timer);
-        if (!name) {
-            (0, schedule_1.setLongInterval)(duration, () => {
-                timer.advance();
-                return run();
-            });
-            return this.success();
-        }
-        await __1.ForgeTimers.of(ctx.client).timersManager.start(timer, run);
         return this.success();
     },
 });

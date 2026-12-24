@@ -1,5 +1,6 @@
-import { Context as BaseContext, CompiledFunction, IRunnable, Return } from "@tryforge/forgescript";
-import { GuildMember, User } from "discord.js";
+import { Context, type CompiledFunction, type IRunnable, type Sendable } from "@tryforge/forgescript";
+import type { GuildMember, User } from "discord.js";
+import { errorState } from "./@internal/TimerErrorTracker";
 import { Timer } from "./Timer";
 import { ITimerEventData } from "../types";
 declare module "@tryforge/forgescript" {
@@ -8,54 +9,54 @@ declare module "@tryforge/forgescript" {
     }
 }
 export interface ITimerRunnable extends IRunnable {
-    /** Who scheduled it, refetched on restore. Wins over the target's own author */
+    /**
+     * User who scheduled the timer or null if unknown. Replaces the target's own user while `obj` is still `target`.
+     * Leave undefined to use the target's own user.
+     */
     author?: User | null;
     /**
-     * The same user as a guild member, when the timer has a guild.
+     * Guild member associated with the scheduling user or null if unavailable. Follows the same rules as `author`.
      */
     authorMember?: GuildMember | null;
     /**
-     * Timer this run is about, for `$timerData`.
+     * Target that `author` and `authorMember` belong to. Defaults to `obj`.
+     * Functions such as `$loadUserContext` and `$awaitComponent` replace `obj` with a target that has its own user.
+     */
+    target?: Sendable;
+    /**
+     * Current timer exposed through `$timerData`.
      */
     timer?: Timer | null;
     /**
-     * Event extras, for `$eventData`.
+     * Event properties exposed through `$eventData`.
      */
     event?: ITimerEventData | null;
 }
-/**
- * Runner for a timer scheduled live. Every tick gets fresh copies of the snapshot vars.
- * @param ctx Context the timer was scheduled from.
- * @param resolve What to run, given the tick's context. Code goes through its `watch`, or no error is seen.
- * @returns Runtime the snapshot came from, the runner, and `carries` to hand it its timer.
- * The runner resolves to the error the tick stopped on, if it stopped on one.
- */
-export declare function snapshotRunner(ctx: BaseContext, resolve: (tick: TimerContext) => Promise<Return | void>): {
-    runtime: IRunnable;
-    run: () => Promise<string | undefined>;
-    carries: (timer: Timer) => undefined;
-};
-export declare class TimerContext extends BaseContext {
+export declare class TimerContext extends Context {
     readonly runtime: ITimerRunnable;
-    /** Shared with every clone, a custom function runs on one. */
-    private failed;
+    /** Error state shared with cloned contexts used by custom functions. */
+    private [errorState];
     constructor(runtime: ITimerRunnable);
     /**
-     * The error the watched code stopped on, for `timerError`.
+     * The error that stopped execution, reported through `timerError`.
      */
-    get failure(): string | undefined;
+    get executionError(): string | undefined;
     /**
-     * The same code, noting the error it stops on. Forgescript logs a throw without telling the context.
+     * Tracks execution errors that ForgeScript logs without forwarding to the context.
      * @param code Code about to run on this context.
      */
-    watch<T extends {
+    trackErrors<T extends {
         functions: CompiledFunction[];
     }>(code: T): T;
     get user(): User | null;
     get member(): GuildMember | null;
+    /** Creates a context that shares the current timer's error state. */
     cloneEmpty(): TimerContext;
-    clone(props?: Partial<IRunnable>, syncVars?: boolean): BaseContext;
+    /** Tracks errors in replacement code when cloning the context. */
+    clone(props?: Partial<IRunnable>, syncVars?: boolean): Context;
+    /** Timer associated with the current execution, or null for events without a timer. */
     get timer(): Timer | null;
+    /** Properties of the current event, or null when no event data was supplied. */
     get event(): ITimerEventData | null;
 }
 //# sourceMappingURL=Context.d.ts.map

@@ -4,10 +4,10 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, describe, it } from "node:test"
 
-/** Each backend's packages. Only whoever picked that backend should need them installed. */
+/** Optional packages required by each storage backend. */
 const BACKEND_PACKAGES = ["typeorm", "reflect-metadata", "@tryforge/forge.db", "@quoriel/db"]
 
-/** A package nobody installed was never loaded. Resolving it throws, which reads as false here. */
+/** Returns false for packages that cannot be resolved. */
 const loaded = (pkg: string) => {
     try {
         return !!require.cache[require.resolve(pkg)]
@@ -16,7 +16,7 @@ const loaded = (pkg: string) => {
     }
 }
 
-// no useTempHome, importing the harness would load forge.db, the very thing being measured
+// Importing the harness would load ForgeDB before the test
 const home = process.cwd()
 const folder = mkdtempSync(join(tmpdir(), "forgetimers-lazy-"))
 
@@ -46,11 +46,11 @@ describe("what importing the package costs", () => {
         await Database.destroy()
     })
 
-    it("says what to install when a backend's packages are missing", async () => {
+    it("refuses to open a backend whose packages are missing", async () => {
         const { Database } = await import("../structures")
-        const resolve = require("module")._resolveFilename
+        const resolve = require("node:module")._resolveFilename
 
-        require("module")._resolveFilename = function (request: string, ...rest: unknown[]) {
+        require("node:module")._resolveFilename = function (request: string, ...rest: unknown[]) {
             if (request === "@tryforge/forge.db") {
                 const err = Object.assign(new Error(`Cannot find module '${request}'`), { code: "MODULE_NOT_FOUND" })
                 throw err
@@ -61,16 +61,16 @@ describe("what importing the package costs", () => {
         try {
             await assert.rejects(Database.open("forgedb"), /could not be opened/)
         } finally {
-            require("module")._resolveFilename = resolve
+            require("node:module")._resolveFilename = resolve
         }
     })
 
     it("names the module that actually went missing, not just the backend", async () => {
         const { Database } = await import("../structures")
-        const resolve = require("module")._resolveFilename
+        const resolve = require("node:module")._resolveFilename
 
-        // forge.db is installed and fine here, it's typeorm under it that can't be found
-        require("module")._resolveFilename = function (request: string, ...rest: unknown[]) {
+        // Simulate a missing TypeORM dependency with ForgeDB installed
+        require("node:module")._resolveFilename = function (request: string, ...rest: unknown[]) {
             if (request === "typeorm") {
                 throw Object.assign(new Error(`Cannot find module '${request}'`), { code: "MODULE_NOT_FOUND" })
             }
@@ -80,7 +80,7 @@ describe("what importing the package costs", () => {
         try {
             await assert.rejects(Database.open("forgedb"), /npm i typeorm/)
         } finally {
-            require("module")._resolveFilename = resolve
+            require("node:module")._resolveFilename = resolve
         }
     })
 
@@ -88,7 +88,7 @@ describe("what importing the package costs", () => {
         const quoriel = await import("../structures/stores/QuorielDBStore")
         const forge = await import("../structures/stores/ForgeDBStore")
 
-        // renaming either class without the loader would only show up at boot
+        // Check that the loader still resolves both exported class names
         assert.equal(typeof quoriel.QuorielDBStore, "function", "QuorielDBStore is what load() constructs")
         assert.equal(typeof forge.ForgeDBStore, "function", "ForgeDBStore is what load() constructs")
     })

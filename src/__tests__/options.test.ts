@@ -3,7 +3,7 @@ import { beforeEach, describe, it } from "node:test"
 import { attach, Database, ITestClient, marks, Timer, TimerKind, useTempHome, waitFor } from "./support/harness"
 import { ForgeTimers } from ".."
 import { IForgeTimersOptions, TimerEvent } from "../types"
-import { Logger } from "../functions/logger"
+import { Logger } from "../structures/@internal/Logger"
 
 useTempHome("forgetimers-options")
 
@@ -12,7 +12,7 @@ beforeEach(async () => {
     await Database.wipe().catch(() => undefined)
 })
 
-/** What the extension said about the config, and what it did with the timers it found. */
+/** Captures configuration diagnostics and the results of restoring stored timers. */
 async function boots(
     options: IForgeTimersOptions,
     seed: (harness: ITestClient) => Promise<void> = async () => undefined
@@ -62,6 +62,14 @@ describe("a config nobody meant to write", () => {
         )
         harness.disarm()
     })
+
+    for (const options of [{ migrateFrom: "sqlite" }, { storage: "sqlite", migrateFrom: "forgedb" }]) {
+        it(`keeps timers persistent with ${JSON.stringify(options)}`, async () => {
+            const { said } = await boots(options as never)
+
+            assert.ok(said.some((line) => line.includes("sqlite") && line.includes("not a backend")))
+        })
+    }
 
     it("says a negative maxOverdue is ignored, and runs the late timer", async () => {
         const { said, harness } = await boots({ timeoutConfig: { maxOverdue: -5 } }, async () => {
@@ -131,13 +139,13 @@ describe("a config nobody meant to write", () => {
             await Database.set(behind("b", 1000, 4500))
         })
 
-        // read before the next live tick, about 500ms away, could count as a replayed one
+        // Check before the next live tick can be mistaken for a replay
         assert.equal(ticks(), 2, "2.7 replays 2")
 
         harness.disarm()
     })
 
-    it("names an event nobody emits, and forgescript stops the boot over it", () => {
+    it("names an event nobody emits, and ForgeScript stops the boot over it", () => {
         const said: string[] = []
         const warn = Logger.warn
 

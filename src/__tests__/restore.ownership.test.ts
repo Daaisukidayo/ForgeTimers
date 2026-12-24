@@ -39,8 +39,8 @@ describe("ownership across processes", () => {
         assert.equal(harness.client.timeouts.has("n"), true, "a guild it never uses must not hold its code back")
     })
 
-    it("takes only the guilds its own shards own, whether or not they are in cache", async () => {
-        // discord hands a guild to (id >> 22) % count, ask it which shard each one is for
+    it("takes only the guilds its own shards own, even if they are not in cache", async () => {
+        // Use Discord's shard calculation for each guild ID
         const ours = "1234567890123456789"
         const mine = ShardClientUtil.shardIdForGuildId(ours, 4)
 
@@ -125,7 +125,7 @@ describe("a timer belonging to no guild", () => {
     })
 
     it("is left alone on every other shard", async () => {
-        // otherwise each shard would run it
+        // Prevent duplicate execution across shards
         harness.client.shard = { ids: [1] }
         await guildless()
         await harness.ready()
@@ -147,7 +147,7 @@ describe("wiping timers armed in another process", () => {
     const guildID = "1234567890123456789"
     const owner = ShardClientUtil.shardIdForGuildId(guildID, 4)
 
-    // a second process on the same database, the harness is the one that has the timer armed
+    // Simulate a second process sharing storage with the active timer's owner
     let sibling: ITestClient
 
     before(async () => {
@@ -157,8 +157,8 @@ describe("wiping timers armed in another process", () => {
 
     beforeEach(() => {
         sibling.reset()
-        sibling.client.shard = { ids: [(owner + 1) % 4], count: 4 }
-        harness.client.shard = { ids: [owner], count: 4 }
+        sibling.client.shard = { ids: [(owner + 1) % 4], count: 4, broadcastEval }
+        harness.client.shard = { ids: [owner], count: 4, broadcastEval }
     })
 
     const arm = (kind: TimerKind.timeout | TimerKind.interval, duration: number) =>
@@ -167,9 +167,537 @@ describe("wiping timers armed in another process", () => {
             async () => void marks.push("n")
         )
 
-    /** Goes through source text like the real one, a function leaning on its closure fails here too. */
-    const broadcastEval = async (fn: unknown) =>
-        Promise.all([harness, sibling].map(({ client }) => new Function(`return (${fn})(this)`).call(client)))
+    /** Evaluates the serialized callback to detect accidental closure dependencies across shards. */
+    const broadcastEval = async (fn: unknown, options?: { context: unknown; shard?: number }) => {
+        const targets = [harness, sibling].filter(
+            ({ client }) => options?.shard === undefined || client.shard.ids.includes(options.shard)
+        )
+        if (!targets.length) throw new Error(`Shard ${options?.shard} could not be found.`)
+        const results = await Promise.all(
+            targets.map(({ client }) =>
+                new Function("context", `return (${fn})(this,context)`).call(client, structuredClone(options?.context))
+            )
+        )
+        return options?.shard === undefined ? results : results[0]
+    }
+
+    // Pause IPC at a known point to reproduce races without relying on timing
+    function holdRequest(
+        client: ITestClient,
+        matches: (context?: { name?: string; request?: { action?: string } }) => boolean
+    ) {
+        let resume!: () => void
+        let notify!: () => void
+        const held = new Promise<void>((resolve) => (resume = resolve))
+        const entered = new Promise<void>((resolve) => (notify = resolve))
+        client.client.shard.broadcastEval = async (fn: unknown, options?: { context: unknown; shard?: number }) => {
+            if (matches(options?.context as Parameters<typeof matches>[0])) {
+                notify()
+                await held
+            }
+            return broadcastEval(fn, options)
+        }
+        return { entered, resume }
+    }
+
+    it("invalidates starts waiting for shard lookup before a wipe", { timeout: 10000 }, async () => {
+        const gate = holdRequest(harness, (key) => key?.name === "n")
+        const pending = arm(TimerKind.timeout, 60_000)
+        try {
+            await gate.entered
+            assert.equal(String(await run(sibling, "$wipeTimers")), "0")
+        } finally {
+            gate.resume()
+        }
+        await pending
+        assert.equal(harness.client.timeouts.has("n"), false)
+        assert.deepEqual(await Database.getAll(), [])
+        await arm(TimerKind.timeout, 60_000)
+        assert.ok(harness.client.timeouts.has("n"))
+        assert.ok(await Database.get(TimerKind.timeout, "n"))
+    })
+
+    it("rejects a stale replacement delivered after a wipe", { timeout: 10000 }, async () => {
+        await arm(TimerKind.interval, 60_000)
+        const gate = holdRequest(sibling, (data) => data?.request?.action === "replace")
+        const pending = sibling.ext.timersManager.start(
+            new Timer({ kind: TimerKind.interval, name: "n", code: "$testMark[old]", duration: 120_000 }),
+            async () => undefined
+        )
+        try {
+            await gate.entered
+            assert.equal(String(await run(harness, "$wipeTimers")), "1")
+        } finally {
+            gate.resume()
+        }
+        await pending
+        assert.equal(harness.client.intervals.has("n"), false)
+        assert.equal(sibling.client.intervals.has("n"), false)
+        assert.deepEqual(await Database.getAll(), [])
+    })
+
+    it("skips a guildless timer already running outside shard zero", async () => {
+        await run(harness, "$setInterval[hello;1h;n]")
+        await sibling.ready()
+        assert.ok(harness.client.intervals.has("n"))
+        assert.equal(sibling.client.intervals.has("n"), false)
+    })
+
+    it("rejects a replacement sent to the previous owner", { timeout: 10000 }, async () => {
+        await run(harness, "$setInterval[hello;1h;n]")
+        const gate = holdRequest(sibling, (data) => data?.request?.action === "replace")
+        const manager = sibling.ext.timersManager
+        const pending = manager.start(
+            new Timer({ kind: TimerKind.interval, name: "n", code: "late", duration: 60000 }),
+            async () => undefined
+        )
+        try {
+            await gate.entered
+            assert.ok(await harness.ext.timersManager.pause(TimerKind.interval, "n"))
+            assert.ok(await manager.resume(TimerKind.interval, "n"))
+        } finally {
+            gate.resume()
+        }
+        await assert.rejects(pending, /Could not replace/)
+        assert.equal(harness.client.intervals.has("n"), false)
+        assert.ok(sibling.client.intervals.has("n"))
+        assert.equal((await Database.get(TimerKind.interval, "n"))?.code, "hello")
+    })
+
+    it("serializes first starts with the same name across shard processes", async () => {
+        await Promise.all([
+            arm(TimerKind.interval, 60_000),
+            sibling.ext.timersManager.start(
+                new Timer({ name: "n", kind: TimerKind.interval, duration: 7_200_000, code: "$testMark[other]" }),
+                async () => undefined
+            ),
+        ])
+        const active = [harness, sibling].filter(({ client }) => client.intervals.has("n"))
+        assert.equal(active.length, 1)
+        assert.equal((await Database.getAll()).length, 1)
+        assert.equal(await run(sibling, "$clearInterval[n]"), "true")
+        assert.ok(!harness.client.intervals.has("n") && !sibling.client.intervals.has("n"))
+    })
+
+    it("waits for a timed-out write before starting the same timer on another shard", { timeout: 5000 }, async (t) => {
+        const manager = sibling.ext.timersManager
+        const coordinator = manager["coordinator"]
+        const original = coordinator["requestTimeout"]
+        const save = Database.set.bind(Database)
+        let release!: () => void
+        const blocked = new Promise<void>((resolve) => (release = resolve))
+        let writing = false
+        t.mock.method(Database, "set", async (row: Timer, insertOnly?: boolean) => {
+            if (row.code === "old") {
+                writing = true
+                await blocked
+            }
+            await save(row, insertOnly)
+        })
+        const timer = new Timer({ kind: TimerKind.timeout, name: "n", code: "old", duration: 60000 })
+        coordinator["requestTimeout"] = 100
+        let retry: Promise<Timer>
+        try {
+            await assert.rejects(
+                manager.start(timer, async () => undefined),
+                /timed out/
+            )
+            assert.ok(writing)
+            retry = arm(TimerKind.timeout, 60000)
+            await new Promise<void>((resolve) => setImmediate(resolve))
+        } finally {
+            coordinator["requestTimeout"] = original
+            release()
+        }
+        await retry
+        await manager["scheduler"].waitForPendingWrites(timer.kind, timer.name)
+        assert.equal(manager.isLive(timer.kind, timer.name), false)
+        assert.ok(harness.client.timeouts.has("n"))
+        assert.equal((await Database.get(timer.kind, timer.name))?.code, "$testMark[n]")
+    })
+
+    for (const lost of [false, true]) {
+        it(
+            `keeps the previous schedule when the write acknowledgement is ${lost ? "lost" : "late"}`,
+            { timeout: 5000 },
+            async (t) => {
+                await arm(TimerKind.interval, 60000)
+                const manager = sibling.ext.timersManager
+                const coordinator = manager["coordinator"]
+                const original = coordinator["requestTimeout"]
+                const save = Database.set.bind(Database)
+                let release!: () => void
+                const blocked = new Promise<void>((resolve) => (release = resolve))
+                let saved = false
+                t.mock.method(Database, "set", async (row: Timer) => {
+                    await save(row)
+                    saved = true
+                    await blocked
+                    if (lost) throw new Error("Write acknowledgement lost.")
+                })
+                coordinator["requestTimeout"] = 150
+                try {
+                    const timer = new Timer({ kind: TimerKind.interval, name: "n", code: "late", duration: 120000 })
+                    await assert.rejects(
+                        manager.start(timer, async () => undefined),
+                        /timed out/
+                    )
+                    assert.ok(saved)
+                } finally {
+                    coordinator["requestTimeout"] = original
+                    // A request can time out a few milliseconds before its deadline, so let the deadline pass
+                    await new Promise((resolve) => setTimeout(resolve, 20))
+                    release()
+                }
+                await harness.ext.timersManager["scheduler"].waitForPendingWrites(TimerKind.interval, "n")
+                assert.ok(harness.client.intervals.has("n"))
+                assert.equal(sibling.client.intervals.has("n"), false)
+                assert.equal((await Database.get(TimerKind.interval, "n"))?.duration, 60000)
+            }
+        )
+    }
+
+    it("keeps the callback active when the replacement reply is lost", { timeout: 5000 }, async () => {
+        await arm(TimerKind.timeout, 60000)
+        const manager = sibling.ext.timersManager
+        const coordinator = manager["coordinator"]
+        const timeout = coordinator["requestTimeout"]
+        coordinator["requestTimeout"] = 250
+        sibling.client.shard.broadcastEval = async (fn: unknown, options?: { context: unknown; shard?: number }) => {
+            const result = await broadcastEval(fn, options)
+            if ((options?.context as { request?: { action: string } })?.request?.action === "replace")
+                return new Promise(() => undefined)
+            return result
+        }
+        try {
+            const timer = new Timer({ kind: TimerKind.timeout, name: "n", code: "new", duration: 60000 })
+            await assert.rejects(
+                manager.start(timer, async () => undefined),
+                /timed out/
+            )
+            assert.equal((await Database.get(timer.kind, timer.name))?.code, "new")
+            assert.equal(harness.client.timeouts.has("n"), false)
+            assert.ok(sibling.client.timeouts.has("n"))
+        } finally {
+            coordinator["requestTimeout"] = timeout
+            manager.standDown()
+        }
+    })
+
+    for (const action of ["stop", "pause"] as const) {
+        it(`rejects a delayed ${action} after ownership moves`, { timeout: 5000 }, async () => {
+            await arm(TimerKind.timeout, 60000)
+            const manager = sibling.ext.timersManager
+            const gate = holdRequest(sibling, (data) => data?.request?.action === action)
+            const pending = manager[action](TimerKind.timeout, "n")
+            try {
+                await gate.entered
+                const timer = new Timer({ kind: TimerKind.timeout, name: "n", code: "new", duration: 60000 })
+                await manager.start(timer, async () => undefined)
+            } finally {
+                gate.resume()
+            }
+            assert.deepEqual(await pending, action === "stop" ? { cleared: false, forgotten: false } : false)
+            const stored = await Database.get(TimerKind.timeout, "n")
+            assert.equal(stored?.code, "new")
+            assert.equal(stored.isPaused(), false)
+            assert.ok(sibling.client.timeouts.has("n"))
+            manager.standDown()
+        })
+    }
+
+    it("rechecks a stored-only stop when another shard has since armed the timer", { timeout: 5000 }, async () => {
+        await arm(TimerKind.timeout, 60000)
+        harness.ext.timersManager.clear(TimerKind.timeout, "n")
+        const gate = holdRequest(sibling, (data) => data?.request?.action === "stop")
+        const manager = sibling.ext.timersManager
+        const pending = manager.stop(TimerKind.timeout, "n")
+        try {
+            await gate.entered
+            const timer = new Timer({ kind: TimerKind.timeout, name: "n", code: "new", duration: 60000 })
+            await manager.start(timer, async () => undefined)
+        } finally {
+            gate.resume()
+        }
+        try {
+            assert.deepEqual(await pending, { cleared: false, forgotten: false })
+            assert.equal((await Database.get(TimerKind.timeout, "n"))?.code, "new")
+            assert.ok(sibling.client.timeouts.has("n"))
+        } finally {
+            manager.standDown()
+        }
+    })
+
+    it("rolls back a replacement when the caller cannot receive the callback request", async () => {
+        await arm(TimerKind.timeout, 60000)
+        harness.client.shard.broadcastEval = async () => {
+            throw new Error("Shard 0 has no active process or worker.")
+        }
+        const timer = new Timer({ kind: TimerKind.timeout, name: "n", code: "new", duration: 60000 })
+        await assert.rejects(
+            sibling.ext.timersManager.start(timer, async () => undefined),
+            /no active process/
+        )
+        assert.ok(harness.client.timeouts.has("n"))
+        assert.equal(sibling.client.timeouts.has("n"), false)
+        assert.equal((await Database.get(timer.kind, timer.name))?.code, "$testMark[n]")
+    })
+
+    it("does not arm the callback twice when all activation replies are lost", async () => {
+        await arm(TimerKind.timeout, 60000)
+        let attempts = 0
+        sibling.client.shard.broadcastEval = async (fn: unknown, options?: { context: unknown; shard?: number }) => {
+            if (typeof options?.context === "string") await new Promise<void>((resolve) => setImmediate(resolve))
+            return broadcastEval(fn, options)
+        }
+        harness.client.shard.broadcastEval = async (fn: unknown, options?: { context: unknown; shard?: number }) => {
+            attempts++
+            await broadcastEval(fn, options)
+            throw new Error("Lost activation reply.")
+        }
+        const timer = new Timer({ kind: TimerKind.timeout, name: "n", code: "new", duration: 60000 })
+        let starts = 0
+        const listener = () => starts++
+        sibling.ext.emitter.on(TimerEvent.timerStart, listener)
+        try {
+            await sibling.ext.timersManager.start(timer, async () => undefined)
+            assert.ok(attempts > 0)
+            assert.equal((await Database.get(timer.kind, timer.name))?.code, "new")
+            assert.equal(starts, 1)
+            assert.equal(harness.client.timeouts.has("n"), false)
+            assert.ok(sibling.client.timeouts.has("n"))
+        } finally {
+            sibling.ext.emitter.off(TimerEvent.timerStart, listener)
+            sibling.ext.timersManager.standDown()
+        }
+    })
+
+    it("completes a transfer even if the separate confirmation stalls", { timeout: 5000 }, async () => {
+        await arm(TimerKind.timeout, 60000)
+        const manager = sibling.ext.timersManager
+        const coordinator = manager["coordinator"]
+        const timeout = coordinator["requestTimeout"]
+        coordinator["requestTimeout"] = 300
+        const gate = holdRequest(sibling, (data) => typeof data === "string")
+        try {
+            const timer = new Timer({ kind: TimerKind.timeout, name: "n", code: "new", duration: 60000 })
+            await Promise.all([gate.entered, manager.start(timer, async () => undefined)])
+            assert.equal((await Database.get(timer.kind, timer.name))?.code, "new")
+            assert.equal(harness.client.timeouts.has("n"), false)
+            assert.ok(sibling.client.timeouts.has("n"))
+        } finally {
+            gate.resume()
+            coordinator["requestTimeout"] = timeout
+            manager.standDown()
+        }
+    })
+
+    for (const remote of [false, true]) {
+        it(`restores the old record after a committed ${remote ? "remote" : "local"} replacement reports an error`, async (t) => {
+            await arm(TimerKind.timeout, 60000)
+            const save = Database.set.bind(Database)
+            t.mock.method(Database, "set", async (row: Timer) => {
+                await save(row)
+                throw new Error("Write acknowledgement lost.")
+            })
+            const timer = new Timer({ kind: TimerKind.timeout, name: "n", code: "new", duration: 60000 })
+            await assert.rejects(
+                (remote ? sibling : harness).ext.timersManager.start(timer, async () => undefined),
+                /acknowledgement lost/
+            )
+            assert.ok(harness.client.timeouts.has("n"))
+            assert.equal(sibling.client.timeouts.has("n"), false)
+            assert.equal((await Database.get(timer.kind, timer.name))?.code, "$testMark[n]")
+        })
+    }
+
+    it("removes the record of a start that expires while its failed write is checked", { timeout: 5000 }, async (t) => {
+        const manager = harness.ext.timersManager
+        const coordinator = manager["coordinator"]
+        const timeout = coordinator["requestTimeout"]
+        const save = Database.set.bind(Database)
+        const read = Database.get.bind(Database)
+        let saved = false
+        t.mock.method(Database, "set", async (row: Timer) => {
+            await save(row)
+            saved = true
+            throw new Error("Write acknowledgement lost.")
+        })
+        t.mock.method(Database, "get", async (kind: TimerKind, name: string) => {
+            if (saved) await new Promise((resolve) => setTimeout(resolve, 200))
+            return read(kind, name)
+        })
+        coordinator["requestTimeout"] = 150
+        try {
+            await assert.rejects(arm(TimerKind.timeout, 60000), /timed out/)
+        } finally {
+            coordinator["requestTimeout"] = timeout
+        }
+        await manager["scheduler"].waitForPendingWrites(TimerKind.timeout, "n")
+        assert.ok(saved)
+        assert.equal(harness.client.timeouts.has("n"), false)
+        assert.equal(await read(TimerKind.timeout, "n"), null)
+    })
+
+    it("runs the replacement callback on the shard that supplied it", async () => {
+        await arm(TimerKind.timeout, 60000)
+        const timer = new Timer({ kind: TimerKind.timeout, name: "n", code: "$testMark[stored]", duration: 100 })
+        await sibling.ext.timersManager.start(timer, async () => void marks.push("callback"))
+        assert.ok(await waitFor(() => marks.length > 0))
+        assert.deepEqual(marks, ["callback"])
+        assert.equal(harness.client.timeouts.has("n"), false)
+    })
+
+    it("releases the queue after a timeout and ignores the late reply", { timeout: 5000 }, async () => {
+        const manager = sibling.ext.timersManager
+        const coordinator = manager["coordinator"]
+        const original = coordinator["requestTimeout"]
+        const gate = holdRequest(sibling, (key) => key?.name === "n")
+        coordinator["requestTimeout"] = 50
+        const start = (code: string) =>
+            manager.start(
+                new Timer({ kind: TimerKind.timeout, name: "n", code, duration: 60000 }),
+                async () => undefined
+            )
+        try {
+            await assert.rejects(start("old"), /timed out/)
+            assert.equal(coordinator["starts"].size, 0)
+            assert.equal(coordinator["pendingStarts"].size, 0)
+            sibling.client.shard.broadcastEval = broadcastEval
+            coordinator["requestTimeout"] = original
+            await start("new")
+        } finally {
+            gate.resume()
+            coordinator["requestTimeout"] = original
+        }
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        assert.equal((await Database.get(TimerKind.timeout, "n"))?.code, "new")
+    })
+
+    it("ignores an expired replacement delivered after the caller times out", { timeout: 5000 }, async () => {
+        await arm(TimerKind.interval, 60_000)
+        const manager = sibling.ext.timersManager
+        const coordinator = manager["coordinator"]
+        const gate = holdRequest(sibling, (data) => data?.request?.action === "replace")
+        const original = coordinator["requestTimeout"]
+        coordinator["requestTimeout"] = 100
+        try {
+            const start = manager.start(
+                new Timer({ kind: TimerKind.interval, name: "n", code: "expired", duration: 120_000 }),
+                async () => undefined
+            )
+            await gate.entered
+            await assert.rejects(start, /timed out/)
+        } finally {
+            coordinator["requestTimeout"] = original
+            gate.resume()
+        }
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        assert.equal((await Database.get(TimerKind.interval, "n"))?.duration, 60000)
+        assert.ok(harness.client.intervals.has("n"))
+    })
+
+    it("does not start locally when coordination fails and allows a retry", async () => {
+        harness.client.shard.broadcastEval = async () => {
+            throw new Error("coordinator unavailable")
+        }
+        await assert.rejects(arm(TimerKind.interval, 60_000), /coordinator unavailable/)
+        assert.deepEqual(await Database.getAll(), [])
+        assert.equal(harness.client.intervals.size, 0)
+        harness.client.shard.broadcastEval = broadcastEval
+        await arm(TimerKind.interval, 60_000)
+        assert.ok(harness.client.intervals.has("n"))
+    })
+
+    it("routes individual controls to the process holding the interval", async () => {
+        sibling.client.shard.broadcastEval = broadcastEval
+        await arm(TimerKind.interval, 60_000)
+        for (const code of [
+            "$timerRunning[interval;n]",
+            "$pauseTimer[interval;n]",
+            "$resumeTimer[interval;n]",
+            "$extendTimer[interval;n;1m]",
+            "$rescheduleTimer[interval;n;2m]",
+            "$clearTimer[interval;n]",
+        ]) {
+            assert.equal(await run(sibling, code), "true", code)
+            assert.equal(sibling.client.intervals.has("n"), false)
+        }
+        assert.equal(harness.client.intervals.has("n"), false)
+        assert.equal(await Database.get(TimerKind.interval, "n"), null)
+    })
+
+    it("replaces a remote interval without leaving two handles", async () => {
+        sibling.client.shard.broadcastEval = broadcastEval
+        await arm(TimerKind.interval, 60_000)
+        await Database.delete(TimerKind.interval, "n")
+        await run(sibling, "$setInterval[$testMark[replacement];2h;n]")
+        assert.equal(harness.client.intervals.has("n"), true)
+        assert.equal(sibling.client.intervals.has("n"), false)
+        assert.equal((await Database.get(TimerKind.interval, "n"))?.duration, 7_200_000)
+        assert.equal(await run(sibling, "$executeTimer[interval;n]"), "true")
+        assert.deepEqual(marks, ["replacement"])
+        assert.equal(String(await run(sibling, "$clearTimers[name;n]")), "1")
+        assert.equal(harness.client.intervals.has("n"), false)
+    })
+
+    it("leaves a remote timer alone when routing fails", async () => {
+        await arm(TimerKind.interval, 60_000)
+        sibling.client.shard.broadcastEval = async () => {
+            throw new Error("unavailable")
+        }
+        assert.equal(await run(sibling, "$clearTimer[interval;n]"), "false")
+        assert.ok(await Database.get(TimerKind.interval, "n"))
+        assert.ok(harness.client.intervals.has("n"))
+    })
+
+    it("delays new starts on other shards until storage is wiped", { timeout: 10000 }, async (t) => {
+        const wipe = Database.wipe.bind(Database)
+        let pending!: Promise<Timer>
+        t.mock.method(Database, "wipe", async () => {
+            pending = arm(TimerKind.interval, 60_000)
+            await new Promise<void>((resolve) => setImmediate(resolve))
+            assert.equal(harness.client.intervals.has("n"), false)
+            await wipe()
+        })
+        await sibling.ext.timersManager.wipe()
+        await pending
+        assert.ok(harness.client.intervals.has("n"))
+        assert.ok(await Database.get(TimerKind.interval, "n"))
+    })
+
+    it("delays new starts on the lowest shard while another shard wipes storage", { timeout: 10000 }, async (t) => {
+        sibling.client.shard.ids = [2]
+        const wipe = Database.wipe.bind(Database)
+        const timer = new Timer({ kind: TimerKind.interval, name: "n", code: "queued", duration: 60000 })
+        let pending!: Promise<Timer>
+        t.mock.method(Database, "wipe", async () => {
+            pending = sibling.ext.timersManager.start(timer, async () => undefined)
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            assert.equal(sibling.client.intervals.has("n"), false)
+            await wipe()
+        })
+        await harness.ext.timersManager.wipe()
+        await pending
+        assert.ok(sibling.client.intervals.has("n"))
+        assert.ok(await Database.get(TimerKind.interval, "n"))
+    })
+
+    it("starts a timer queued behind a wipe that failed on shard zero", { timeout: 10000 }, async (t) => {
+        const zero = [harness, sibling].find(({ client }) => client.shard.ids.includes(0)) ?? harness
+        zero.client.shard.ids = [0]
+        const other = zero === harness ? sibling : harness
+        t.mock.method(Database, "wipe", async () => {
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            throw new Error("table locked")
+        })
+        const wipe = assert.rejects(zero.ext.timersManager.wipe(), /table locked/)
+        const timer = new Timer({ kind: TimerKind.interval, name: "n", code: "queued", duration: 60000 })
+        await other.ext.timersManager.start(timer, async () => undefined)
+        await wipe
+        assert.ok(other.client.intervals.has("n"))
+        other.ext.timersManager.standDown()
+    })
 
     it("wipes the timers of every shard, not only its own", async () => {
         sibling.client.shard.broadcastEval = broadcastEval
@@ -193,10 +721,10 @@ describe("wiping timers armed in another process", () => {
     })
 
     it("still wipes its own and the database when a shard cannot be reached", async () => {
+        await arm(TimerKind.timeout, 60_000)
         harness.client.shard.broadcastEval = async () => {
             throw new Error("Shards are still being spawned.")
         }
-        await arm(TimerKind.timeout, 60_000)
 
         assert.equal(`${await run(harness, "$wipeTimers")}`, "1")
         assert.equal(harness.client.timeouts.has("n"), false)

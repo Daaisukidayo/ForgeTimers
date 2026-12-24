@@ -11,7 +11,7 @@
 <li><a href="" aria-current="page">TimerEvent</a></li></ul>
 <h1>Enumeration TimerEvent</h1></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L72" class="external" target="_blank">src/types.ts:72</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L75" class="external" target="_blank">src/types.ts:75</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -37,81 +37,82 @@
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="databaseconnect"><span>database<wbr/>Connect</span><a href="#databaseconnect" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-enum-member">databaseConnect</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;databaseConnect&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>The timer storage opened, and timers will be kept across restarts</p>
-</div><aside class="tsd-sources">
-<ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L104" class="external" target="_blank">src/types.ts:104</a></li></ul></aside></section>
-<section class="tsd-panel tsd-member">
-<h3 class="tsd-anchor-link" id="databasefail"><span>database<wbr/>Fail</span><a href="#databasefail" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<div class="tsd-signature"><span class="tsd-kind-enum-member">databaseFail</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;databaseFail&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>The storage could not be opened, with <code>$eventData[failReason]</code> saying why. Nothing is persisted</p>
+<div class="tsd-comment tsd-typography"><p>Timer storage is ready for writes.</p>
 </div><aside class="tsd-sources">
 <ul>
 <li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L107" class="external" target="_blank">src/types.ts:107</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="databasefail"><span>database<wbr/>Fail</span><a href="#databasefail" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-enum-member">databaseFail</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;databaseFail&quot;</span></div>
+<div class="tsd-comment tsd-typography"><p>Storage setup or migration failed, so new timers run in memory for this boot.
+Also emitted if stored timers cannot be read at startup. They stay inactive until the next restart.</p>
+</div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L113" class="external" target="_blank">src/types.ts:113</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="timercancel"><span>timer<wbr/>Cancel</span><a href="#timercancel" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-enum-member">timerCancel</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerCancel&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>A timer was cancelled by hand</p>
-</div><aside class="tsd-sources">
-<ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L83" class="external" target="_blank">src/types.ts:83</a></li></ul></aside></section>
-<section class="tsd-panel tsd-member">
-<h3 class="tsd-anchor-link" id="timerdrop"><span>timer<wbr/>Drop</span><a href="#timerdrop" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<div class="tsd-signature"><span class="tsd-kind-enum-member">timerDrop</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerDrop&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>A stored timer was thrown away without running, with <code>$eventData[dropReason]</code> saying why</p>
-</div><aside class="tsd-sources">
-<ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L95" class="external" target="_blank">src/types.ts:95</a></li></ul></aside></section>
-<section class="tsd-panel tsd-member">
-<h3 class="tsd-anchor-link" id="timererror"><span>timer<wbr/>Error</span><a href="#timererror" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<div class="tsd-signature"><span class="tsd-kind-enum-member">timerError</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerError&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>A timer's code stopped on an error, with <code>$eventData[errorMessage]</code> saying what it was</p>
-</div><aside class="tsd-sources">
-<ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L80" class="external" target="_blank">src/types.ts:80</a></li></ul></aside></section>
-<section class="tsd-panel tsd-member">
-<h3 class="tsd-anchor-link" id="timerfire"><span>timer<wbr/>Fire</span><a href="#timerfire" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<div class="tsd-signature"><span class="tsd-kind-enum-member">timerFire</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerFire&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>A timer's code ran. A timeout going off, an interval ticking or a cron coming round</p>
-</div><aside class="tsd-sources">
-<ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L77" class="external" target="_blank">src/types.ts:77</a></li></ul></aside></section>
-<section class="tsd-panel tsd-member">
-<h3 class="tsd-anchor-link" id="timerpause"><span>timer<wbr/>Pause</span><a href="#timerpause" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<div class="tsd-signature"><span class="tsd-kind-enum-member">timerPause</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerPause&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>A timer was put on hold, keeping its record and what was left of its wait</p>
+<div class="tsd-comment tsd-typography"><p>A timer was canceled manually.</p>
 </div><aside class="tsd-sources">
 <ul>
 <li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L86" class="external" target="_blank">src/types.ts:86</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
-<h3 class="tsd-anchor-link" id="timerrestore"><span>timer<wbr/>Restore</span><a href="#timerrestore" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<div class="tsd-signature"><span class="tsd-kind-enum-member">timerRestore</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerRestore&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>A stored timer was picked back up after a restart, with <code>$eventData[overdueBy]</code> saying how late</p>
+<h3 class="tsd-anchor-link" id="timerdrop"><span>timer<wbr/>Drop</span><a href="#timerdrop" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-enum-member">timerDrop</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerDrop&quot;</span></div>
+<div class="tsd-comment tsd-typography"><p>A stored timer was discarded without running. Read the reason with <code>$eventData[dropReason]</code>.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L92" class="external" target="_blank">src/types.ts:92</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L98" class="external" target="_blank">src/types.ts:98</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
-<h3 class="tsd-anchor-link" id="timerresume"><span>timer<wbr/>Resume</span><a href="#timerresume" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<div class="tsd-signature"><span class="tsd-kind-enum-member">timerResume</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerResume&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>A timer on hold was started again, from where its wait was left</p>
+<h3 class="tsd-anchor-link" id="timererror"><span>timer<wbr/>Error</span><a href="#timererror" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-enum-member">timerError</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerError&quot;</span></div>
+<div class="tsd-comment tsd-typography"><p>An error stopped execution. Read the message with <code>$eventData[errorMessage]</code>.</p>
+</div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L83" class="external" target="_blank">src/types.ts:83</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="timerfire"><span>timer<wbr/>Fire</span><a href="#timerfire" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-enum-member">timerFire</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerFire&quot;</span></div>
+<div class="tsd-comment tsd-typography"><p>A timeout, interval or cron executed its code.</p>
+</div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L80" class="external" target="_blank">src/types.ts:80</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="timerpause"><span>timer<wbr/>Pause</span><a href="#timerpause" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-enum-member">timerPause</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerPause&quot;</span></div>
+<div class="tsd-comment tsd-typography"><p>A timer was paused with its remaining delay preserved.</p>
 </div><aside class="tsd-sources">
 <ul>
 <li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L89" class="external" target="_blank">src/types.ts:89</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
-<h3 class="tsd-anchor-link" id="timersready"><span>timers<wbr/>Ready</span><a href="#timersready" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<div class="tsd-signature"><span class="tsd-kind-enum-member">timersReady</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timersReady&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>Startup finished dealing with every stored timer, counted by <code>$eventData[restored]</code> and <code>$eventData[dropped]</code>.
-Does not fire at all if the storage could not be opened.</p>
+<h3 class="tsd-anchor-link" id="timerrestore"><span>timer<wbr/>Restore</span><a href="#timerrestore" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-enum-member">timerRestore</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerRestore&quot;</span></div>
+<div class="tsd-comment tsd-typography"><p>A stored timer was restored at startup. Read its delay with <code>$eventData[overdueBy]</code>.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L101" class="external" target="_blank">src/types.ts:101</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L95" class="external" target="_blank">src/types.ts:95</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="timerresume"><span>timer<wbr/>Resume</span><a href="#timerresume" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-enum-member">timerResume</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerResume&quot;</span></div>
+<div class="tsd-comment tsd-typography"><p>A paused timer resumed.</p>
+</div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L92" class="external" target="_blank">src/types.ts:92</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="timersready"><span>timers<wbr/>Ready</span><a href="#timersready" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-enum-member">timersReady</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timersReady&quot;</span></div>
+<div class="tsd-comment tsd-typography"><p>Restoration completed. Read the counts with <code>$eventData[restored]</code> and <code>$eventData[dropped]</code>.
+Requires successful storage setup and an initial read.</p>
+</div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L104" class="external" target="_blank">src/types.ts:104</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="timerstart"><span>timer<wbr/>Start</span><a href="#timerstart" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-enum-member">timerStart</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;timerStart&quot;</span></div>
-<div class="tsd-comment tsd-typography"><p>A timer was scheduled</p>
+<div class="tsd-comment tsd-typography"><p>A timer was scheduled.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L74" class="external" target="_blank">src/types.ts:74</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/Daaisukidayo/ForgeTimers/blob/dev/src/types.ts#L77" class="external" target="_blank">src/types.ts:77</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

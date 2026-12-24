@@ -3,30 +3,33 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TimerEvent = void 0;
 var TimerEvent;
 (function (TimerEvent) {
-    /** A timer was scheduled */
+    /** A timer was scheduled. */
     TimerEvent["timerStart"] = "timerStart";
-    /** A timer's code ran. A timeout going off, an interval ticking or a cron coming round */
+    /** A timeout, interval or cron executed its code. */
     TimerEvent["timerFire"] = "timerFire";
-    /** A timer's code stopped on an error, with `$eventData[errorMessage]` saying what it was */
+    /** An error stopped execution. Read the message with `$eventData[errorMessage]`. */
     TimerEvent["timerError"] = "timerError";
-    /** A timer was cancelled by hand */
+    /** A timer was canceled manually. */
     TimerEvent["timerCancel"] = "timerCancel";
-    /** A timer was put on hold, keeping its record and what was left of its wait */
+    /** A timer was paused with its remaining delay preserved. */
     TimerEvent["timerPause"] = "timerPause";
-    /** A timer on hold was started again, from where its wait was left */
+    /** A paused timer resumed. */
     TimerEvent["timerResume"] = "timerResume";
-    /** A stored timer was picked back up after a restart, with `$eventData[overdueBy]` saying how late */
+    /** A stored timer was restored at startup. Read its delay with `$eventData[overdueBy]`. */
     TimerEvent["timerRestore"] = "timerRestore";
-    /** A stored timer was thrown away without running, with `$eventData[dropReason]` saying why */
+    /** A stored timer was discarded without running. Read the reason with `$eventData[dropReason]`. */
     TimerEvent["timerDrop"] = "timerDrop";
     /**
-     * Startup finished dealing with every stored timer, counted by `$eventData[restored]` and `$eventData[dropped]`.
-     * Does not fire at all if the storage could not be opened.
+     * Restoration completed. Read the counts with `$eventData[restored]` and `$eventData[dropped]`.
+     * Requires successful storage setup and an initial read.
      */
     TimerEvent["timersReady"] = "timersReady";
-    /** The timer storage opened, and timers will be kept across restarts */
+    /** Timer storage is ready for writes. */
     TimerEvent["databaseConnect"] = "databaseConnect";
-    /** The storage could not be opened, with `$eventData[failReason]` saying why. Nothing is persisted */
+    /**
+     * Storage setup or migration failed, so new timers run in memory for this boot.
+     * Also emitted if stored timers cannot be read at startup. They stay inactive until the next restart.
+     */
     TimerEvent["databaseFail"] = "databaseFail";
 })(TimerEvent || (exports.TimerEvent = TimerEvent = {}));
 //# sourceMappingURL=types.js.map

@@ -1,16 +1,16 @@
 import { ArgType, NativeFunction } from "@tryforge/forgescript"
-import { Database, ForgeTimers, TimerKind } from "../.."
+import { Database, ForgeTimers, TimerKind } from "../../structures"
 
 export default new NativeFunction({
     name: "$timersCount",
     version: "2.0.0",
-    description: "How many timers are stored, of one kind or of every kind, returns a number",
+    description: "Returns the number of stored timers",
     unwrap: true,
     brackets: false,
     args: [
         {
             name: "kind",
-            description: "Only count timers of this kind",
+            description: "The timer kind to count, leave empty to count all kinds",
             rest: false,
             type: ArgType.Enum,
             enum: TimerKind,
@@ -20,7 +20,6 @@ export default new NativeFunction({
     async execute(ctx, [kind]) {
         if (!(await ForgeTimers.of(ctx.client).ready)) return this.success(0)
 
-        const timers = kind ? await Database.getAllOf(kind) : await Database.getAll()
-        return this.success(timers.length)
+        return this.success(await Database.count(kind ?? undefined))
     },
 })

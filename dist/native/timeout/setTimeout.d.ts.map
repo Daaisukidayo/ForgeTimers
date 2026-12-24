@@ -1,1 +1,1 @@
-{"version":3,"file":"setTimeout.d.ts","sourceRoot":"","sources":["../../../src/native/timeout/setTimeout.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,OAAO,EAAkC,cAAc,EAAE,MAAM,uBAAuB,CAAA;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAO/F,wBAuFE"}
+{"version":3,"file":"setTimeout.d.ts","sourceRoot":"","sources":["../../../src/native/timeout/setTimeout.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,OAAO,EAAuC,cAAc,EAAE,MAAM,uBAAuB,CAAA;;;;;;;;;;;;gBAyB5E,MAAM;;;;;;;;;;;;;;;;;gBAqBN,MAAM;;;;;;;AAxC9B,wBAsEE"}
