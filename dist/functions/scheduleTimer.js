@@ -44,15 +44,17 @@ function originOf(ctx) {
 }
 async function scheduleTimer(ctx, fn, code, options) {
     const { runtime, run, carries } = (0, snapshotRunner_1.snapshotRunner)(ctx, (tick) => fn["resolveCode"](tick, tick.trackErrors(code)).catch(ctx.noop));
+    // A cron is saved even if its name is blank
+    const saved = !!options.name || options.kind === Timer_1.TimerKind.cron;
     const timer = new Timer_1.Timer({
         ...originOf(ctx),
         ...options,
         code: code.rawValue,
-        vars: options.name ? (0, PersistedVars_1.snapshotVars)(runtime, fn.fn.name) : undefined,
+        vars: saved ? (0, PersistedVars_1.snapshotVars)(runtime, fn.fn.name) : undefined,
     });
-    if (options.name || options.data)
+    if (saved || options.data)
         carries(timer);
-    if (options.name || options.kind === Timer_1.TimerKind.cron)
+    if (saved)
         await ctx.client.timers.start(timer, run, "stored");
     else if (options.kind === Timer_1.TimerKind.interval)
         (0, longTimers_1.setLongInterval)(options.duration, () => {

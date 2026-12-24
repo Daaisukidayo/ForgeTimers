@@ -1,7 +1,7 @@
 import type { ForgeClient } from "@tryforge/forgescript";
 import type { IStopResult } from "../../managers/TimersManager";
 import type { ITimerFilter } from "../../properties/timer";
-import type { Timer, TimerKind } from "../Timer";
+import { Timer, type TimerKind } from "../Timer";
 export declare function withinDeadline<T>(request: Promise<T>, deadline: number): Promise<T>;
 /**
  * Runs a request on the lowest shard of this manager. A partial `shardList` can leave out shard 0.
@@ -18,6 +18,8 @@ export type Control = {
     kind: TimerKind;
     name: string;
     claim?: string;
+    /** Creation time of the timer that the request is meant for. */
+    created?: number;
 } & ({
     action: "stop";
     filters?: ITimerFilter[];
@@ -45,6 +47,7 @@ interface LocalTimers {
     getRevision(): number;
     getClaim(kind: TimerKind, name: string): Promise<string | undefined>;
     currentClaim(kind: TimerKind, name: string): string | undefined;
+    createdAt(kind: TimerKind, name: string): number | undefined;
     getStoredTimer(kind: TimerKind, name: string): Promise<Timer | null | void>;
     handleRequest(request: Control): Promise<IStopResult | boolean>;
     cancelLocalTimers(): Promise<number>;
@@ -66,6 +69,8 @@ export declare class TimerCoordinator {
     private hostsGuild;
     activateTransfer({ origin, token }: Transfer, deadline: number): Promise<boolean>;
     coordinateRestore(timer: Timer, restore: (row: Timer) => Promise<boolean | undefined>): Promise<boolean | undefined>;
+    /** Takes a turn among the starts of a timer to use its stored record. */
+    private coordinateStored;
     private coordinate;
     private queueStart;
     private executePendingStart;
@@ -84,5 +89,7 @@ export declare class TimerCoordinator {
     private performWipe;
     private cancelTimersOnAllShards;
 }
+/** Checks for an expired request. An error from another shard keeps only its message. */
+export declare function requestTimedOut(error: unknown): error is Error;
 export {};
 //# sourceMappingURL=TimerCoordinator.d.ts.map

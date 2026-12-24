@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { TimerEvent } from "../types"
+import { type ITimerEventPayload, TimerEvent } from "../types"
 import {
     Database,
     marks,
@@ -99,6 +99,72 @@ it("drains a pending first write without arming or counting it during a wipe", {
     assert.equal(await wipe, 0)
     assert.equal(manager.isLive(timer.kind, timer.name), false)
     assert.equal(await Database.get(timer.kind, timer.name), null)
+})
+
+it("reports the replacement that is saved before the cancellation", { timeout: 10000 }, async () => {
+    const fail = async () => {
+        throw new Error("The database is not available.")
+    }
+    patchDatabase("set", () => fail)
+    patchDatabase("get", () => fail)
+    await run(harness, "$setInterval[old;1h;n]")
+    restoreDatabase()
+
+    let release!: () => void
+    let notify!: () => void
+    const blocked = new Promise<void>((resolve) => (release = resolve))
+    const writing = new Promise<void>((resolve) => (notify = resolve))
+    patchDatabase("set", (save) => async (timer) => {
+        notify()
+        await blocked
+        return save(timer)
+    })
+    const events: unknown[] = []
+    const onStart = ({ timer }: ITimerEventPayload) => void events.push(["start", timer?.code])
+    const onCancel = ({ timer }: ITimerEventPayload) => void events.push(["cancel", timer?.code])
+    harness.ext.emitter.on(TimerEvent.timerStart, onStart)
+    harness.ext.emitter.on(TimerEvent.timerCancel, onCancel)
+    try {
+        const started = run(harness, "$setInterval[new;1h;n]")
+        await writing
+        const cleared = run(harness, "$clearInterval[n]")
+        release()
+        await started
+        assert.equal(await cleared, "true")
+    } finally {
+        harness.ext.emitter.off(TimerEvent.timerStart, onStart)
+        harness.ext.emitter.off(TimerEvent.timerCancel, onCancel)
+    }
+    assert.deepEqual(events, [
+        ["start", "new"],
+        ["cancel", "new"],
+    ])
+})
+
+it("reports the active timer if a wipe interrupts its replacement", { timeout: 10000 }, async () => {
+    await run(harness, "$setInterval[old;1h;n]")
+    let release!: () => void
+    let notify!: () => void
+    const blocked = new Promise<void>((resolve) => (release = resolve))
+    const writing = new Promise<void>((resolve) => (notify = resolve))
+    patchDatabase("set", (save) => async (timer) => {
+        notify()
+        await blocked
+        return save(timer)
+    })
+    const reported: unknown[] = []
+    const onCancel = ({ timer }: ITimerEventPayload) => void reported.push(timer?.code)
+    harness.ext.emitter.on(TimerEvent.timerCancel, onCancel)
+    try {
+        const started = run(harness, "$setInterval[new;1h;n]")
+        await writing
+        const wiped = run(harness, "$wipeTimers")
+        release()
+        await Promise.all([started, wiped])
+    } finally {
+        harness.ext.emitter.off(TimerEvent.timerCancel, onCancel)
+    }
+    assert.deepEqual(reported, ["old"])
 })
 
 it("starts a timer that waited for a wipe that failed", async () => {

@@ -42,6 +42,7 @@ export class TimersManager {
                 return this.scheduler.getClaim(kind, name)
             },
             currentClaim: (kind, name) => this.scheduler.getClaim(kind, name),
+            createdAt: (kind, name) => this.scheduler.createdAt(kind, name),
             getStoredTimer: (kind, name) => this.getStoredTimer(kind, name),
             handleRequest: (request) => this.handleRequest(request),
             cancelLocalTimers: () => this.cancelLocalTimers(),
@@ -236,6 +237,8 @@ export class TimersManager {
         filters?: ITimerFilter[],
         claim?: string
     ): Promise<IStopResult> {
+        // Read first because clearing the timer releases the claim that identifies it
+        const inMemory = filters ? undefined : this.scheduler.getMemoryOnly(kind, name)
         let cleared = claim === undefined && !filters && this.clear(kind, name)
 
         const storageReady = await this.timers.ready
@@ -257,15 +260,15 @@ export class TimersManager {
                     ? await Database.get(kind, name).catch(Logger.error)
                     : null
             if (filters && (!current || !matches(current, filters))) return { stored: null, result: null }
-            // The stored record does not belong to a timer running only in memory
-            const live = this.scheduler.getMemoryOnly(kind, name)
-            if (!filters || !live || matches(live, filters)) {
-                // A pending update may have rescheduled the timer
-                cleared = this.clear(kind, name) || cleared
-            }
+            // The record belongs to an earlier timer if the active one ran only in memory and no replacement was saved
+            const replaced = this.scheduler.getClaim(kind, name) !== undefined
+            const live = this.scheduler.getMemoryOnly(kind, name) ?? (replaced ? undefined : inMemory)
+            const canceled = !filters || !live || matches(live, filters)
+            // A pending update may have rescheduled the timer
+            if (canceled) cleared = this.clear(kind, name) || cleared
 
             return {
-                stored: current,
+                stored: (canceled && live) || current,
                 // Preserve the stored timer for the cancellation event even if deletion fails
                 result: await Database.delete(kind, name).catch(Logger.error),
             }

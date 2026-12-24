@@ -531,3 +531,25 @@ it("cancels a timer running in memory when the filter matches it as well", async
     assert.equal(harness.client.intervals.has("shared"), false, "the active timer kept running")
     assert.equal(await Database.get(TimerKind.interval, "shared"), null)
 })
+
+for (const [code, canceled] of [
+    ["$clearInterval[shared]", "$testMark[new]"],
+    ["$clearTimers[name;shared]", "$testMark[new]"],
+    ["$wipeTimers", "$testMark[new]"],
+    ["$clearTimers[data;old]", "$testMark[shared]"],
+]) {
+    it(`reports the timer that ${code} cancels while another one is stored`, async () => {
+        const previous = timer("shared", TimerKind.interval, 60_000)
+        previous.data = "old"
+        await startInMemory(previous)
+        const reported: unknown[] = []
+        const onCancel = ({ timer }: ITimerEventPayload) => void reported.push(timer?.code)
+        harness.ext.emitter.on("timerCancel", onCancel)
+        try {
+            await run(harness, code)
+        } finally {
+            harness.ext.emitter.off("timerCancel", onCancel)
+        }
+        assert.deepEqual(reported, [canceled])
+    })
+}

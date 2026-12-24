@@ -26,7 +26,7 @@ export class TimerScheduler {
 
     private revision = 0
     /** Current claim on each timer name. `executing` marks a running timeout and does not pass to its replacement. */
-    private readonly activeClaims = new Map<string, { claim: string; timer?: Timer; executing?: boolean }>()
+    private readonly activeClaims = new Map<string, { claim: string; timer: Timer; executing?: boolean }>()
 
     /** Most recent queued write for each timer. */
     private readonly writes = new Map<string, Promise<void>>()
@@ -191,7 +191,7 @@ export class TimerScheduler {
     /** Marks a timer that could not be saved. It can replace a timeout that is still running its code. */
     private keepInMemory(timer: Timer) {
         const running = this.activeClaims.get(timer.id)
-        const own = running?.executing ? this.memoryOnly.get(running.timer!) : new Set<string>()
+        const own = running?.executing ? this.memoryOnly.get(running.timer) : new Set<string>()
         this.memoryOnly.set(timer, own?.add(copyId(timer)) ?? null)
     }
 
@@ -332,8 +332,9 @@ export class TimerScheduler {
      * Releases the claim even if restoration fails.
      * @param task Operation that receives the claim check.
      */
-    public reserveReplay(kind: TimerKind, name: string, task: (owns: () => boolean) => Promise<void>) {
-        const owns = this.acquireClaim(kind, name)
+    public reserveReplay(timer: Timer, task: (owns: () => boolean) => Promise<void>) {
+        const { kind, name } = timer
+        const owns = this.acquireClaim(timer)
         return async () => {
             if (!owns()) return
             try {
@@ -350,6 +351,11 @@ export class TimerScheduler {
         return this.activeClaims.get(Timer.idOf(kind, name))?.claim
     }
 
+    /** Returns the creation time of the active timer, which identifies it after its claim changes. */
+    public createdAt(kind: TimerKind, name: string) {
+        return this.activeClaims.get(Timer.idOf(kind, name))?.timer.timestamp
+    }
+
     /**
      * Returns the active timer if it has no stored record. A record under its name belongs to an earlier timer.
      */
@@ -361,8 +367,8 @@ export class TimerScheduler {
     /**
      * Claims the timer name and returns a check that expires when the claim changes.
      */
-    private acquireClaim(kind: TimerKind, name: string, timer?: Timer) {
-        const key = Timer.idOf(kind, name)
+    private acquireClaim(timer: Timer) {
+        const key = Timer.idOf(timer.kind, timer.name)
         // A restarted shard must reject requests addressed to its previous process
         const active = { claim: randomUUID(), timer }
 
@@ -421,11 +427,14 @@ export class TimerScheduler {
             for (const kind of Object.values(TimerKind)) {
                 for (const name of [...(this.mapOf(kind)?.keys() ?? [])]) {
                     const id = Timer.idOf(kind, name)
+                    const active = this.activeClaims.get(id)?.timer
                     if (!this.clear(kind, name) || cleared.has(id)) continue
 
                     cleared.add(id)
-                    const stored = this.hasEventListeners(TimerEvent.timerCancel) ? await read(kind, name) : null
-                    this.emitTimerCancel(kind, name, true, stored)
+                    // A pending start may already have replaced the stored record
+                    const canceled =
+                        active ?? (this.hasEventListeners(TimerEvent.timerCancel) ? await read(kind, name) : null)
+                    this.emitTimerCancel(kind, name, true, canceled)
                 }
             }
 
@@ -469,7 +478,7 @@ export class TimerScheduler {
      * @param run Timer callback.
      */
     public scheduleTimer(timer: Timer, run: Runner) {
-        const owns = this.acquireClaim(timer.kind, timer.name, timer)
+        const owns = this.acquireClaim(timer)
 
         switch (timer.kind) {
             case TimerKind.interval:

@@ -4,7 +4,7 @@ import { Database } from "../Database"
 import type { ForgeTimers } from "../ForgeTimers"
 import { Timer, TimerKind } from "../Timer"
 import type { TimerScheduler } from "./TimerScheduler"
-import type { TimerCoordinator } from "./TimerCoordinator"
+import { requestTimedOut, type TimerCoordinator } from "./TimerCoordinator"
 import { readOverrides } from "../../functions/overrides"
 import { cronError } from "../../functions/cron"
 import { Logger } from "./Logger"
@@ -59,7 +59,7 @@ export class TimerRestorer {
     }
 
     /**
-     * Restores stored timers at startup and queues overdue runs until the scan completes.
+     * Restores stored timers at startup and queues overdue runs until the scan completes or has to wait for a shard.
      */
     private async loadStoredTimers() {
         if (!(await this.timers.ready)) return
@@ -68,6 +68,8 @@ export class TimerRestorer {
         if (!timers) return
 
         const dueNow: Array<() => Promise<void>> = []
+        const runs: Array<Promise<void>> = []
+        const runOverdue = () => runs.push(...dueNow.splice(0).map((task) => task()))
         let restored = 0
         let dropped = 0
 
@@ -79,11 +81,19 @@ export class TimerRestorer {
                 if (kept) restored++
                 else if (kept === false) dropped++
             } catch (error) {
-                Logger.error(error)
+                if (!requestTimedOut(error)) {
+                    Logger.error(`Could not restore ${timer.kind} "${timer.name}":`, error)
+                    continue
+                }
+                Logger.warn(`${error.message} Trying to restore ${timer.kind} "${timer.name}" again.`)
+                // The loop reaches this timer again after the others
+                timers.push(timer)
+                runOverdue()
             }
         }
 
-        await Promise.allSettled(dueNow.map((task) => task()))
+        runOverdue()
+        await Promise.allSettled(runs)
 
         const { emitter } = this.timers
         if (emitter.listenerCount(TimerEvent.timersReady)) {
@@ -223,9 +233,7 @@ export class TimerRestorer {
             return true
         }
 
-        dueNow.push(
-            this.scheduler.reserveReplay(timer.kind, timer.name, (owns) => this.scheduler.runTimeout(timer, run, owns))
-        )
+        dueNow.push(this.scheduler.reserveReplay(timer, (owns) => this.scheduler.runTimeout(timer, run, owns)))
 
         return true
     }
@@ -251,9 +259,7 @@ export class TimerRestorer {
                 `${timer.kind} "${timer.name}": skipping all missed runs because the first is overdue by ${timing.overdueBy}ms ` +
                     `(max ${timing.config.maxOverdue}ms), resuming schedule.`
             )
-            await this.scheduler.reserveReplay(timer.kind, timer.name, (owns) =>
-                this.saveAndSchedule(timer.scheduleNext(), run, owns)
-            )()
+            await this.scheduler.reserveReplay(timer, (owns) => this.saveAndSchedule(timer.scheduleNext(), run, owns))()
             return true
         }
 
@@ -265,7 +271,7 @@ export class TimerRestorer {
         const missed = timer.missedTicks(timing.config.restoredTicksLimit ?? 0)
 
         dueNow.push(
-            this.scheduler.reserveReplay(timer.kind, timer.name, async (owns) => {
+            this.scheduler.reserveReplay(timer, async (owns) => {
                 await this.replayMissedTicks(timer, missed, timing.config.restoredTicksLimit, run, owns)
 
                 // The timer may have been replaced during replay

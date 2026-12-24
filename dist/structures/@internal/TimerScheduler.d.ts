@@ -108,8 +108,10 @@ export declare class TimerScheduler {
      * Releases the claim even if restoration fails.
      * @param task Operation that receives the claim check.
      */
-    reserveReplay(kind: TimerKind, name: string, task: (owns: () => boolean) => Promise<void>): () => Promise<void>;
+    reserveReplay(timer: Timer, task: (owns: () => boolean) => Promise<void>): () => Promise<void>;
     getClaim(kind: TimerKind, name: string): string | undefined;
+    /** Returns the creation time of the active timer, which identifies it after its claim changes. */
+    createdAt(kind: TimerKind, name: string): number | undefined;
     /**
      * Returns the active timer if it has no stored record. A record under its name belongs to an earlier timer.
      */

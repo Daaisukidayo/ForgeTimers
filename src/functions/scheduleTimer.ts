@@ -52,15 +52,17 @@ export async function scheduleTimer(
     const { runtime, run, carries } = snapshotRunner(ctx, (tick) =>
         fn["resolveCode"](tick, tick.trackErrors(code)).catch(ctx.noop)
     )
+    // A cron is saved even if its name is blank
+    const saved = !!options.name || options.kind === TimerKind.cron
     const timer = new Timer({
         ...originOf(ctx),
         ...options,
         code: code.rawValue!,
-        vars: options.name ? snapshotVars(runtime, fn.fn.name) : undefined,
+        vars: saved ? snapshotVars(runtime, fn.fn.name) : undefined,
     })
 
-    if (options.name || options.data) carries(timer)
-    if (options.name || options.kind === TimerKind.cron) await ctx.client.timers.start(timer, run, "stored")
+    if (saved || options.data) carries(timer)
+    if (saved) await ctx.client.timers.start(timer, run, "stored")
     else if (options.kind === TimerKind.interval)
         setLongInterval(options.duration, () => {
             timer.advance()

@@ -3,8 +3,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TimerCoordinator = void 0;
 exports.withinDeadline = withinDeadline;
 exports.onLowestShard = onLowestShard;
+exports.requestTimedOut = requestTimedOut;
 const discord_js_1 = require("discord.js");
 const node_crypto_1 = require("node:crypto");
+const Timer_1 = require("../Timer");
 const Logger_1 = require("./Logger");
 async function withinDeadline(request, deadline) {
     let handle;
@@ -133,27 +135,35 @@ class TimerCoordinator {
         const shard = this.client.shard;
         if (!shard?.broadcastEval || shard.count === 1)
             return restore(timer);
-        let kept;
-        const start = async (deadline) => {
+        return this.coordinateStored(timer, async (deadline) => {
             if (await this.getTimerShard(timer.kind, timer.name, deadline))
                 return;
-            const current = await this.local.getStoredTimer(timer.kind, timer.name);
+            const stored = await this.local.getStoredTimer(timer.kind, timer.name);
             if (Date.now() >= deadline)
                 throw new Error("Timer shard request timed out.");
+            // A failed read does not mean that the record has changed since startup
+            const current = stored === undefined ? timer : stored;
             if (current && current.guildID === timer.guildID)
-                kept = await restore(current);
-        };
+                return restore(current);
+        });
+    }
+    /** Takes a turn among the starts of a timer to use its stored record. */
+    async coordinateStored({ kind, name }, task) {
+        let result;
         try {
-            await this.coordinate(timer.id, start);
+            await this.coordinate(Timer_1.Timer.idOf(kind, name), async (deadline) => void (await (result = task(deadline))));
         }
         catch (error) {
+            // A lost reply from the coordinator does not change the outcome of the task
+            if (result)
+                return result;
             if (!shardUnavailable(error))
                 throw error;
             // New starts fail without the coordinator, so no other shard can take the name meanwhile
-            Logger_1.Logger.warn(`${error.message} Restoring ${timer.kind} "${timer.name}" without coordination.`);
-            await start(Date.now() + this.requestTimeout);
+            Logger_1.Logger.warn(`${error.message} Handling ${kind} "${name}" without coordination.`);
+            result = task(Date.now() + this.requestTimeout);
         }
-        return kept;
+        return result;
     }
     async coordinate(id, start) {
         if (this.isWiping && !(await this.waitForWipe()))
@@ -225,7 +235,9 @@ class TimerCoordinator {
         const lookup = async (id) => {
             if (shard.ids.includes(id)) {
                 const claim = await this.local.getClaim(kind, name);
-                return claim === undefined ? null : { id, claim, revision: this.local.getRevision() };
+                if (claim === undefined)
+                    return null;
+                return { id, revision: this.local.getRevision(), claim, created: this.local.createdAt(kind, name) };
             }
             try {
                 return await shard.broadcastEval(async (client, key) => {
@@ -234,7 +246,8 @@ class TimerCoordinator {
                     const claim = await local?.getClaim(key.kind, key.name);
                     if (claim === undefined)
                         return null;
-                    return { id: bot.shard.ids[0], revision: local.getRevision(), claim };
+                    const created = local.createdAt(key.kind, key.name);
+                    return { id: bot.shard.ids[0], revision: local.getRevision(), claim, created };
                 }, { shard: id, context: { kind, name, token: (0, node_crypto_1.randomUUID)() } });
             }
             catch (error) {
@@ -256,24 +269,42 @@ class TimerCoordinator {
         }, { shard: owner, context: { request, deadline, token: (0, node_crypto_1.randomUUID)() } }), deadline);
     }
     async receiveRequest(request, deadline) {
-        // The first lookup can miss a handoff if the new owner was polled first
-        if (request.claim === undefined && (await this.getTimerShard(request.kind, request.name, deadline)))
-            return false;
-        if (Date.now() >= deadline)
-            return false;
-        return this.local.handleRequest(request);
+        if (request.claim !== undefined)
+            return this.local.handleRequest(request);
+        const handle = async () => {
+            const revision = this.local.getRevision();
+            // The first lookup can miss a handoff if the new owner was polled first
+            const host = await this.getTimerShard(request.kind, request.name, deadline);
+            if (host) {
+                // This shard may have restored the timer meanwhile. A timer that replaced it stays unchanged
+                if (!this.client.shard.ids.includes(host.id) || host.created !== request.created)
+                    return false;
+                return this.local.handleRequest({ ...request, claim: host.claim });
+            }
+            // A wipe that starts during the lookup deletes the record after it cancels the timers of this shard
+            if (Date.now() >= deadline || revision !== this.local.getRevision())
+                return false;
+            return this.local.handleRequest(request);
+        };
+        // Executed code can start a timer with the same name and wait for it
+        if (request.action === "execute" || request.action === "running")
+            return handle();
+        return this.coordinateStored(request, handle);
     }
     async routeRequest(request) {
-        const { kind, name } = request;
+        const { kind, name, created } = request;
         const shard = this.client.shard;
         if (!shard || shard.count === 1)
             return this.local.handleRequest(request);
+        const isDone = (result) => typeof result === "boolean" ? result : result.cleared || result.forgotten;
+        const isReplaced = (current) => created !== undefined && current !== created;
         const claim = this.local.currentClaim(kind, name);
         if (claim !== undefined) {
+            if (isReplaced(this.local.createdAt(kind, name)))
+                return false;
             const result = await this.local.handleRequest({ ...request, claim });
-            const done = typeof result === "boolean" ? result : result.cleared || result.forgotten;
             // An earlier write on this shard may have changed the claim while the request was queued
-            if (done || this.local.currentClaim(kind, name) === claim)
+            if (isDone(result) || this.local.currentClaim(kind, name) === claim)
                 return result;
             return this.routeRequest(request);
         }
@@ -281,18 +312,28 @@ class TimerCoordinator {
             const deadline = Date.now() + this.requestTimeout;
             const host = await this.getTimerShard(kind, name, deadline);
             if (host) {
+                if (isReplaced(host.created))
+                    return false;
                 const routed = { ...request, claim: host.claim };
-                if (shard.ids.includes(host.id))
-                    return this.local.handleRequest(routed);
-                return await this.sendRequest(host.id, routed, deadline);
+                const result = shard.ids.includes(host.id)
+                    ? await this.local.handleRequest(routed)
+                    : await this.sendRequest(host.id, routed, deadline);
+                if (isDone(result) || created !== undefined)
+                    return result;
+                // Another control may have changed the claim meanwhile. Repeat once, but only for the same timer
+                const current = await this.getTimerShard(kind, name, deadline);
+                if (current?.claim === host.claim)
+                    return result;
+                return await this.routeRequest({ ...request, created: host.created });
             }
             const row = await withinDeadline(this.local.getStoredTimer(kind, name), deadline);
-            if (!row)
+            if (!row || isReplaced(row.timestamp))
                 return false;
             const owner = row.guildID ? discord_js_1.ShardClientUtil.shardIdForGuildId(row.guildID, shard.count) : 0;
+            const routed = { ...request, created: row.timestamp };
             if (shard.ids.includes(owner))
-                return await this.receiveRequest(request, deadline);
-            return await this.sendRequest(owner, request, deadline);
+                return await this.receiveRequest(routed, deadline);
+            return await this.sendRequest(owner, routed, deadline);
         }
         catch (error) {
             Logger_1.Logger.error(error);
@@ -377,8 +418,13 @@ class TimerCoordinator {
     }
 }
 exports.TimerCoordinator = TimerCoordinator;
+/** Checks for a shard without a process. The channel of a process closes shortly before discord.js sees its exit. */
 function shardUnavailable(error) {
     return (error instanceof Error &&
-        /^(Shards are still being spawned|Shard \d+ (could not be found|has no active process or worker))\.$/.test(error.message));
+        /^(Channel closed|write EPIPE|(Shards are still being spawned|Shard \d+ (could not be found|has no active process or worker))\.)$/.test(error.message));
+}
+/** Checks for an expired request. An error from another shard keeps only its message. */
+function requestTimedOut(error) {
+    return error instanceof Error && error.message === "Timer shard request timed out.";
 }
 //# sourceMappingURL=TimerCoordinator.js.map

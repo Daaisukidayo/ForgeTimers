@@ -1,7 +1,7 @@
 import type { ForgeClient } from "@tryforge/forgescript";
 import type { ForgeTimers } from "../ForgeTimers";
 import type { TimerScheduler } from "./TimerScheduler";
-import type { TimerCoordinator } from "./TimerCoordinator";
+import { type TimerCoordinator } from "./TimerCoordinator";
 import type { TimerRunner } from "./TimerRunner";
 export declare class TimerRestorer {
     private readonly client;
@@ -18,7 +18,7 @@ export declare class TimerRestorer {
      */
     private isLocalTimer;
     /**
-     * Restores stored timers at startup and queues overdue runs until the scan completes.
+     * Restores stored timers at startup and queues overdue runs until the scan completes or has to wait for a shard.
      */
     private loadStoredTimers;
     /**

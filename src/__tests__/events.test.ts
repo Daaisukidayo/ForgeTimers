@@ -144,7 +144,8 @@ describe("$oldTimer and $newTimer", () => {
 
         const [, before, after] = marks.find((mark) => mark.startsWith("tick:"))!.split(":")
         assert.ok(Number(after) > Number(before), `the deadline did not move: ${before} then ${after}`)
-        assert.equal(Number(after) - Number(before), 60, "it moved by something other than the tick length")
+        // A tick that is late by a whole period skips it
+        assert.equal((Number(after) - Number(before)) % 60, 0, "it moved by something other than whole ticks")
     })
 
     it("keep showing the tick that fired while later ticks move the timer on", async () => {

@@ -10,7 +10,7 @@ This guide explains how timers behave when a `ShardingManager` runs shards in se
 
 ## Restoration
 
-Guild timers restore on the shard that owns the guild. Timers without a guild restore on shard 0. If another process already runs the timer, it keeps the schedule. If shard 0 has no process, the other shards still restore their own guild timers.
+Guild timers restore on the shard that owns the guild. Timers without a guild restore on shard 0. If another process already runs the timer, it keeps the schedule. If shard 0 has no process, the other shards still restore their own guild timers. If a shard does not respond, ForgeTimers logs a warning and tries the affected timers again after the others until that shard responds or exits. The `timersReady` event waits for them.
 
 ## Concurrent Starts
 
@@ -18,7 +18,9 @@ The lowest shard of a `ShardingManager`, normally shard 0, coordinates its named
 
 ## Controls
 
-Individual controls, such as `$pauseTimer` and `$clearTimer`, locate the active timer across processes. For a stored timer without an active schedule, they use the shard that owns its guild, or shard 0 if it has no guild.
+Individual controls, such as `$pauseTimer` and `$clearTimer`, locate the active timer across processes. For a stored timer without an active schedule, they use the shard that owns its guild, or shard 0 if it has no guild. These controls take turns with starts of the same kind and name, except for `$executeTimer`.
+
+A control sent to another shard applies only to the timer that it found. If another control changes this timer before the request arrives, ForgeTimers repeats the request once. If a new timer takes the name in the meantime, it stays unchanged and the control returns `false`.
 
 If ForgeScript code replaces a timer that runs on another shard, the new timer starts on the calling shard when that shard owns its guild. Otherwise, it starts on the shard that ran the old one, with the new code and variables.
 
@@ -32,4 +34,4 @@ If a start expires during a write, ForgeTimers attempts to undo that write befor
 
 ## Wiping Timers
 
-The coordinator holds new starts until `$wipeTimers` finishes clearing storage. If it has no process, the calling shard attempts the wipe. Other shards that do not respond within 15 seconds are skipped, and their timers may keep running. If the coordinator is running but does not respond, the wipe fails after up to 30 seconds.
+The coordinator holds new starts and controls of stored timers without an active schedule until `$wipeTimers` finishes clearing storage. If it has no process, the calling shard attempts the wipe. Other shards that do not respond within 15 seconds are skipped, and their timers may keep running. If the coordinator is running but does not respond, the wipe fails after up to 30 seconds.

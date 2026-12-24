@@ -321,8 +321,9 @@ class TimerScheduler {
      * Releases the claim even if restoration fails.
      * @param task Operation that receives the claim check.
      */
-    reserveReplay(kind, name, task) {
-        const owns = this.acquireClaim(kind, name);
+    reserveReplay(timer, task) {
+        const { kind, name } = timer;
+        const owns = this.acquireClaim(timer);
         return async () => {
             if (!owns())
                 return;
@@ -341,6 +342,10 @@ class TimerScheduler {
     getClaim(kind, name) {
         return this.activeClaims.get(Timer_1.Timer.idOf(kind, name))?.claim;
     }
+    /** Returns the creation time of the active timer, which identifies it after its claim changes. */
+    createdAt(kind, name) {
+        return this.activeClaims.get(Timer_1.Timer.idOf(kind, name))?.timer.timestamp;
+    }
     /**
      * Returns the active timer if it has no stored record. A record under its name belongs to an earlier timer.
      */
@@ -351,8 +356,8 @@ class TimerScheduler {
     /**
      * Claims the timer name and returns a check that expires when the claim changes.
      */
-    acquireClaim(kind, name, timer) {
-        const key = Timer_1.Timer.idOf(kind, name);
+    acquireClaim(timer) {
+        const key = Timer_1.Timer.idOf(timer.kind, timer.name);
         // A restarted shard must reject requests addressed to its previous process
         const active = { claim: (0, node_crypto_1.randomUUID)(), timer };
         this.activeClaims.set(key, active);
@@ -403,11 +408,13 @@ class TimerScheduler {
             for (const kind of Object.values(Timer_1.TimerKind)) {
                 for (const name of [...(this.mapOf(kind)?.keys() ?? [])]) {
                     const id = Timer_1.Timer.idOf(kind, name);
+                    const active = this.activeClaims.get(id)?.timer;
                     if (!this.clear(kind, name) || cleared.has(id))
                         continue;
                     cleared.add(id);
-                    const stored = this.hasEventListeners(types_1.TimerEvent.timerCancel) ? await read(kind, name) : null;
-                    this.emitTimerCancel(kind, name, true, stored);
+                    // A pending start may already have replaced the stored record
+                    const canceled = active ?? (this.hasEventListeners(types_1.TimerEvent.timerCancel) ? await read(kind, name) : null);
+                    this.emitTimerCancel(kind, name, true, canceled);
                 }
             }
             this.activeClaims.clear();
@@ -445,7 +452,7 @@ class TimerScheduler {
      * @param run Timer callback.
      */
     scheduleTimer(timer, run) {
-        const owns = this.acquireClaim(timer.kind, timer.name, timer);
+        const owns = this.acquireClaim(timer);
         switch (timer.kind) {
             case Timer_1.TimerKind.interval:
             case Timer_1.TimerKind.cron:

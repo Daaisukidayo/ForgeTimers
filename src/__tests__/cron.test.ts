@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { Database, marks, run, TestHarness, Timer, TimerKind, useHarness, waitFor } from "./support/harness"
+import { Database, marked, marks, run, TestHarness, Timer, TimerKind, useHarness, waitFor } from "./support/harness"
 import { nextRun } from "../functions/cron"
 
 let harness: TestHarness
@@ -232,6 +232,20 @@ describe("a cron across a restart", () => {
 
         assert.equal(await run(harness, "$timerRunning[cron;daily]"), "true", "it was never re-armed")
         assert.equal((await Database.get(TimerKind.cron, "daily"))!.cron, "0 9 * * *")
+    })
+
+    it("keeps its variables even if its name was blank", async () => {
+        await run(
+            harness,
+            `$let[word;kept]$setCron[$testMark[$get[word]-$timerData[kind]];${EVERY_SECOND};$get[missing]]`
+        )
+        assert.ok(await marked("kept-cron"), "it could not read its own timer")
+
+        harness.disarm()
+        marks.length = 0
+        await harness.ready()
+
+        assert.ok(await marked("kept-cron"), "the restart cost it its variables")
     })
 
     it("is thrown away when its expression no longer reads, rather than throwing on its first tick", async () => {

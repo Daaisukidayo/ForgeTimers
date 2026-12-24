@@ -26,9 +26,9 @@ npm ci
 | `npm test` | Compiles TypeScript and runs the test suite. External [database tests](#database-tests) require connection URLs. |
 | `npm run lint` | Checks `src` with ESLint and Prettier. |
 | `npm run tidy` | Applies ESLint fixes and formats `src` with Prettier. |
-| `npm run build` | Builds `dist` without tests, build tools or the metadata generator. |
+| `npm run build` | Builds `dist` without tests, build tools or the metadata generator. Runs before publishing. |
 | `npm run compile` | Rebuilds `dist` with tests and development tools. |
-| `npm run generate` | Regenerates the distribution, documentation and metadata without formatting source files. |
+| `npm run generate` | Regenerates the documentation, metadata and distribution from a compiled `dist`. Part of `docgen` and `commit`, which compile the source first. |
 | `npm run docgen` | Runs `tidy`, recompiles the project and regenerates `docs` and `metadata`. |
 | `npm pack --dry-run` | Lists the contents of the current npm package without publishing it. |
 | `npm run client` | Starts the [interactive test bot](#discord-tests). |
@@ -83,7 +83,7 @@ npm run compile
 node --test dist/__tests__/natives.test.js
 ```
 
-`npm test` leaves the compiled tests in `dist`. Run `npm run build` to rebuild `dist` for production.
+Compiled tests and build tools in `dist` are committed to Git. The npm package excludes them through `files` in [package.json](package.json).
 
 ### Writing Tests
 
@@ -169,7 +169,7 @@ The smoke runner disables those interactive commands. Each scenario starts the b
 
 Run `npm version patch --no-git-tag-version` to bump the version without creating a Git commit or tag. Replace `patch` with `minor` or `major` as needed.
 
-**`npm run commit` creates a commit and pushes it.** Stage the intended source and documentation first. The script checks for unstaged and untracked build inputs, runs `lint` and `generate`, then verifies the staged inputs again before staging `dist`, `docs` and `metadata`. If the inputs changed, review and stage the intended changes before retrying.
+**`npm run commit` creates a commit from all changes in the working tree and pushes it.** Review `git status` first, because the script also adds unstaged and untracked files. It formats and compiles the source, asks for the message and the branch, and switches to that branch if needed. Then it generates `dist`, `docs` and `metadata` and updates the changelog. If a step before the commit fails, the script restores the changelog and the staged files and switches back to the previous branch. Formatted and generated files stay changed. Don't edit files while it runs.
 
 The commit message becomes the changelog entry by default. The `--hide` flag omits the entry. The default push destination is `dev`.
 
