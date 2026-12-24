@@ -30,11 +30,7 @@ A [ForgeScript](https://www.npmjs.com/package/@tryforge/forgescript) extension t
 5. [Storage](#storage)
    1. [Migration](#migration)
 6. [Functions](#functions)
-   1. [Reading Timers](#reading-timers)
-   2. [Managing Timers](#managing-timers)
-   3. [Properties](#properties)
 7. [Events](#events)
-   1. [Event Data](#event-data)
 8. [Sharding](#sharding)
 9. [Credits](#credits)
 10. [License](#license)
@@ -158,7 +154,7 @@ Pass these options to `new ForgeTimers()`.
 | `storage` | `"forgedb"` or `"quorieldb"` | `"forgedb"` | Selects the [storage backend](#storage). |
 | `migrateFrom` | `"forgedb"` or `"quorieldb"` | none | Runs a [migration](#migration) from this backend at each startup. |
 | `keepSource` | `boolean` | `false` | Keeps the original records after copying them. |
-| `events` | `TimerEventName[]` | none | Enables the listed [events](#events). |
+| `events` | `TimerEventName[]` | none | Enables the listed [events](guides/events.md#event-list). |
 | `timeoutConfig` | `ITimeoutConfig` | `{}` | Sets restoration defaults for timeouts. |
 | `intervalConfig` | `IIntervalConfig` | `{}` | Sets restoration defaults for intervals. |
 | `cronConfig` | `ICronConfig` | `{}` | Sets restoration defaults for cron jobs. |
@@ -241,128 +237,15 @@ The [migration guide](guides/migration.md) explains how to resolve conflicts and
 
 ## Functions
 
-Use `timeout`, `interval` or `cron` for `kind`. A timer can be stored without running, or running without a stored record.
+Functions such as `$getTimer`, `$findTimer`, `$pauseTimer`, `$rescheduleTimer` and `$clearTimer` read and manage timers of any kind.
 
-### Reading Timers
-
-| Function | Returns | Description |
-|---|---|---|
-| `$getTimer[kind;name;property?]` | Value or JSON object | Reads a [property](#properties) or the entire stored timer. |
-| `$getAllTimers[kind?;property?;separator?]` | JSON array or text | Lists stored timers, optionally filtered by kind. Supply a property and separator to join values as text. |
-| `$findTimer[property;value;...]` | JSON array | Finds stored timers matching every pair. Alias `$findTimers`. |
-| `$timersCount[kind?]` | Number | Counts all stored timers or only those of the specified kind. |
-| `$timerExists[kind;name]` | Boolean | Checks whether a record exists, including paused timers. |
-| `$timerRunning[kind;name]` | Boolean | Checks whether the timer is active on a reachable shard. |
-| `$timerData[property?]` | Value or JSON object | Reads the timer in a timer event or inside its own code. Anonymous timers must supply `data` to use this function. |
-
-```js
-$getTimer[timeout;reminder;timeLeft]
-$getAllTimers[interval]
-$getAllTimers[interval;name]                 // ["beat","daily"]
-$getAllTimers[interval;name;, ]              // beat, daily
-$findTimer[channelID;$channelID]
-$findTimer[authorID;$authorID;kind;cron]     // cron jobs scheduled by this user
-$findTimer[paused;true]
-```
-
-### Managing Timers
-
-| Function | Returns | Description |
-|---|---|---|
-| `$rescheduleTimer[kind;name;schedule;timezone?]` | Boolean | Changes the duration of a timeout or interval, or the expression and optional time zone of a cron job. |
-| `$extendTimer[kind;name;time]` | Boolean | Shifts the next execution without changing the recurring schedule. For overdue timers the delay starts now. Negative values advance timeouts and intervals. Cron jobs reject them with `false`. |
-| `$pauseTimer[kind;name]` | Boolean | Pauses a timer and saves its remaining delay. |
-| `$resumeTimer[kind;name]` | Boolean | Resumes a paused timer with its saved variables. |
-| `$executeTimer[kind;name]` | Boolean | Runs the stored code once, even while paused. Alias `$runTimer`. |
-| `$clearTimer[kind;name]` | Boolean | Returns `true` if it canceled the active schedule or deleted the record. Aliases include `$stopTimer` and `$deleteTimer`. |
-| `$clearTimers[property;value;...]` | Number | Cancels stored timers matching all filters. Counts each canceled schedule or deleted record once, including deleted paused timers. Aliases include `$stopTimers` and `$deleteTimers`. |
-| `$wipeTimers` | Number | Cancels active named timers on reachable shards and attempts to clear all stored records. Returns the number of active timers canceled. |
-
-```js
-$rescheduleTimer[timeout;reminder;30m]
-$rescheduleTimer[cron;standup;0 17 * * 1-5]
-$rescheduleTimer[cron;standup;0 9 * * 1-5;Europe/London]
-$extendTimer[timeout;reminder;10m]
-```
-
-- **Pausing.** Paused timers survive restarts unless `persist` is `false`. Timeouts and intervals resume with the remaining delay. A paused cron job keeps its deadline. If it has passed, the job resumes at the next match. Extending or rescheduling a paused timer keeps it paused.
-- **Manual execution.** `$executeTimer` leaves the record and deadline unchanged, does not count as a scheduled tick and emits no timer events. If the code runs on another shard, the function waits up to 15 seconds for it to finish, then returns `false` even if the code is still running.
-- **Bulk cancellation.** Preview the matching records with `$findTimer` before using the same filters with `$clearTimers`.
-
-> [!WARNING]
-> `$wipeTimers` deletes paused records but counts only active schedules. Anonymous timers keep running. If storage never opened, `$wipeTimers` cancels active named timers in memory only. If a database wipe fails, the function reports an error and stored timers may return on restart.
-
-### Properties
-
-Use these names with `$getTimer`, `$timerData`, `$oldTimer`, `$newTimer` and property filters.
-
-| Property | Type | Description |
-|---|---|---|
-| `id` | String | Unique storage key in the form `kind:name`. |
-| `name` | String | Timer name, unique within its kind. |
-| `kind` | String | `timeout`, `interval` or `cron`. |
-| `code` | String | ForgeScript code to execute. |
-| `duration` | Number (ms) | Timeout delay or interval length. Always `0` for cron jobs. |
-| `cron` | String | Cron expression. Empty for other timer kinds. |
-| `timezone` | String | Cron time zone. Empty for other timer kinds. |
-| `timestamp` | Number | Creation time as a Unix timestamp in milliseconds. |
-| `fireAt` | Number | Next execution time as a Unix timestamp in milliseconds. |
-| `timeLeft` | Number (ms) | Remaining delay, frozen while paused and zero when due or overdue. |
-| `paused` | Boolean | Whether the timer is paused. |
-| `guildID` | Snowflake | Guild where the timer was scheduled, if any. |
-| `channelID` | Snowflake | Original channel, if available. |
-| `authorID` | Snowflake | User who scheduled the timer. |
-| `messageID` | Snowflake | Original message, if available. |
-| `args` | JSON array | Command arguments captured when the timer was scheduled. |
-| `config` | JSON object | Explicit per-timer overrides, empty if none were provided. |
-| `data` | String | Custom text supplied when scheduling the timer, empty by default. |
+The [functions guide](guides/functions.md) lists all of them with their return values, and the timer properties you can read and search by.
 
 ## Events
 
-Enable events in the `ForgeTimers` constructor. In the [setup example](#setup), add `events: ["timerFire", "timerDrop"]` to the timer options. Register commands after creating the client and before login.
+Events report when timers start, run, fail or are discarded, and whether storage is available. Enable the ones you need with the `events` [option](#configuration).
 
-```js
-timers.commands.add({
-    type: "timerDrop",
-    code: `
-        $sendMessage[$timerData[channelID];Dropped $timerData[kind] "$timerData[name]": $eventData[dropReason]]
-    `
-})
-```
-
-To load event commands from a directory, use `timers.commands.load("events")`.
-
-| Event | When it fires | Event data |
-|---|---|---|
-| `timerStart` | A timer was scheduled. | |
-| `timerFire` | A timeout, interval or cron job ran its scheduled code. | |
-| `timerError` | An error stopped execution. Recurring timers keep their schedule. | `errorMessage` |
-| `timerCancel` | A timer was canceled manually. A wipe reports active timers only. | |
-| `timerPause` | A timer was paused. | |
-| `timerResume` | A paused timer resumed. | |
-| `timerRestore` | A stored timer was restored after a restart. | `overdueBy` (ms) |
-| `timerDrop` | A stored timer was discarded without running, e.g. because it expired or failed to compile. | `dropReason`, `overdueBy` when expired |
-| `timersReady` | The initial scan and any replays completed. Skipped if storage setup fails or stored timers cannot be read. | `restored`, `dropped` |
-| `databaseConnect` | Storage is ready for writes. | |
-| `databaseFail` | Storage setup or migration failed, or stored timers could not be read at startup. | `failReason` |
-
-### Event Data
-
-Read [timer properties](#properties) with `$timerData` and event-specific values with `$eventData[property?]`. Omit the property to request the full JSON object. Database events and `timersReady` have no associated timer.
-
-```js
-$timerData[channelID]
-$timerData
-$eventData[dropReason]
-$eventData
-```
-
-Compare snapshots with `$oldTimer[property]` and `$newTimer[property]` during `timerPause`, `timerResume` and regular interval and cron ticks. Startup replays and timeout executions have no `$oldTimer`.
-
-```js
-$oldTimer[fireAt]
-$newTimer[fireAt]
-```
+The [events guide](guides/events.md) explains how to add commands for events and lists every event with its data.
 
 ## Sharding
 

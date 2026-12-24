@@ -1,0 +1,125 @@
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>events | forge.timers</title><link rel="icon" href="https://github.com/Daaisukidayo.png"/><meta name="description" content="Documentation for forge.timers"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script><script async src="../assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">forge.timers</a>
+<div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
+<ul role="listbox" id="tsd-search-results"></ul>
+<div id="tsd-search-status" aria-live="polite" aria-atomic="true">
+<div>Preparing search index...</div></div></dialog><a href="#" class="tsd-widget menu" id="tsd-toolbar-menu-trigger" data-toggle="menu" aria-label="Menu"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-menu"></use></svg></a></div></header>
+<div class="container container-main">
+<div class="col-content">
+<div class="tsd-page-title">
+<ul class="tsd-breadcrumb" aria-label="Breadcrumb">
+<li><a href="" aria-current="page">events</a></li></ul></div>
+<div class="tsd-panel tsd-typography"><h1 id="events" class="tsd-anchor-link">Events<a href="#events" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h1>
+<p>This guide explains how to handle timer and database events, and lists the data they provide.</p>
+<ol>
+<li><a href="#enabling-events">Enabling Events</a></li>
+<li><a href="#event-list">Event List</a></li>
+<li><a href="#event-data">Event Data</a></li>
+</ol>
+<h2 id="enabling-events" class="tsd-anchor-link">Enabling Events<a href="#enabling-events" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Enable events in the <code>ForgeTimers</code> constructor. In the <a href="../#setup">setup example</a>, add <code>events: [&quot;timerFire&quot;, &quot;timerDrop&quot;]</code> to the timer options. Register commands after creating the client and before login.</p>
+<pre><code class="js"><span class="hl-5">timers</span><span class="hl-1">.</span><span class="hl-5">commands</span><span class="hl-1">.</span><span class="hl-0">add</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-5">type:</span><span class="hl-1"> </span><span class="hl-2">&quot;timerDrop&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-5">code:</span><span class="hl-1"> </span><span class="hl-2">`</span><br/><span class="hl-2">        $sendMessage[$timerData[channelID];Dropped $timerData[kind] &quot;$timerData[name]&quot;: $eventData[dropReason]]</span><br/><span class="hl-2">    `</span><br/><span class="hl-1">})</span>
+</code><button type="button">Copy</button></pre>
+
+<p>To load event commands from a directory, use <code>timers.commands.load(&quot;events&quot;)</code>.</p>
+<h2 id="event-list" class="tsd-anchor-link">Event List<a href="#event-list" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>When it fires</th>
+<th>Event data</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>timerStart</code></td>
+<td>A timer was scheduled.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>timerFire</code></td>
+<td>A timeout, interval or cron job ran its scheduled code.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>timerError</code></td>
+<td>An error stopped execution. Recurring timers keep their schedule.</td>
+<td><code>errorMessage</code></td>
+</tr>
+<tr>
+<td><code>timerCancel</code></td>
+<td>A timer was canceled manually. A wipe reports active timers only.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>timerPause</code></td>
+<td>A timer was paused.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>timerResume</code></td>
+<td>A paused timer resumed.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>timerRestore</code></td>
+<td>A stored timer was restored after a restart.</td>
+<td><code>overdueBy</code> (ms)</td>
+</tr>
+<tr>
+<td><code>timerDrop</code></td>
+<td>A stored timer was discarded without running, e.g. because it expired or failed to compile.</td>
+<td><code>dropReason</code>, <code>overdueBy</code> when expired</td>
+</tr>
+<tr>
+<td><code>timersReady</code></td>
+<td>The initial scan and any replays completed. Skipped if storage setup fails or stored timers cannot be read.</td>
+<td><code>restored</code>, <code>dropped</code></td>
+</tr>
+<tr>
+<td><code>databaseConnect</code></td>
+<td>Storage is ready for writes.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>databaseFail</code></td>
+<td>Storage setup or migration failed, or stored timers could not be read at startup.</td>
+<td><code>failReason</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="event-data" class="tsd-anchor-link">Event Data<a href="#event-data" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Read <a href="functions.html#properties">timer properties</a> with <code>$timerData</code> and event-specific values with <code>$eventData[property?]</code>. Omit the property to request the full JSON object. Database events and <code>timersReady</code> have no associated timer.</p>
+<pre><code class="js"><span class="hl-5">$timerData</span><span class="hl-1">[</span><span class="hl-5">channelID</span><span class="hl-1">]</span><br/><span class="hl-5">$timerData</span><br/><span class="hl-5">$eventData</span><span class="hl-1">[</span><span class="hl-5">dropReason</span><span class="hl-1">]</span><br/><span class="hl-5">$eventData</span>
+</code><button type="button">Copy</button></pre>
+
+<p>Compare snapshots with <code>$oldTimer[property]</code> and <code>$newTimer[property]</code> during <code>timerPause</code>, <code>timerResume</code> and regular interval and cron ticks. Startup replays and timeout executions have no <code>$oldTimer</code>.</p>
+<pre><code class="js"><span class="hl-5">$oldTimer</span><span class="hl-1">[</span><span class="hl-5">fireAt</span><span class="hl-1">]</span><br/><span class="hl-5">$newTimer</span><span class="hl-1">[</span><span class="hl-5">fireAt</span><span class="hl-1">]</span>
+</code><button type="button">Copy</button></pre>
+
+</div></div>
+<div class="col-sidebar">
+<div class="page-menu">
+<div class="tsd-navigation settings">
+<details class="tsd-accordion"><summary class="tsd-accordion-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
+<h3>Settings</h3></summary>
+<div class="tsd-accordion-details">
+<div class="tsd-filter-visibility"><span class="settings-label">Member Visibility</span>
+<ul id="tsd-filter-options">
+<li class="tsd-filter-item"><label class="tsd-filter-input"><input type="checkbox" id="tsd-filter-protected" name="protected"/><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect class="tsd-checkbox-background" width="30" height="30" x="1" y="1" rx="6" fill="none"></rect><path class="tsd-checkbox-checkmark" d="M8.35422 16.8214L13.2143 21.75L24.6458 10.25" stroke="none" stroke-width="3.5" stroke-linejoin="round" fill="none"></path></svg><span>Protected</span></label></li>
+<li class="tsd-filter-item"><label class="tsd-filter-input"><input type="checkbox" id="tsd-filter-inherited" name="inherited" checked/><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect class="tsd-checkbox-background" width="30" height="30" x="1" y="1" rx="6" fill="none"></rect><path class="tsd-checkbox-checkmark" d="M8.35422 16.8214L13.2143 21.75L24.6458 10.25" stroke="none" stroke-width="3.5" stroke-linejoin="round" fill="none"></path></svg><span>Inherited</span></label></li>
+<li class="tsd-filter-item"><label class="tsd-filter-input"><input type="checkbox" id="tsd-filter-external" name="external"/><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect class="tsd-checkbox-background" width="30" height="30" x="1" y="1" rx="6" fill="none"></rect><path class="tsd-checkbox-checkmark" d="M8.35422 16.8214L13.2143 21.75L24.6458 10.25" stroke="none" stroke-width="3.5" stroke-linejoin="round" fill="none"></path></svg><span>External</span></label></li></ul></div>
+<div class="tsd-theme-toggle"><label class="settings-label" for="tsd-theme">Theme</label><select id="tsd-theme"><option value="os">OS</option><option value="light">Light</option><option value="dark">Dark</option></select></div></div></details></div>
+<details open class="tsd-accordion tsd-page-navigation"><summary class="tsd-accordion-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
+<h3>On This Page</h3></summary>
+<div class="tsd-accordion-details"><a href="#events"><span>Events</span></a>
+<ul>
+<li><a href="#enabling-events"><span>Enabling <wbr/>Events</span></a></li>
+<li><a href="#event-list"><span>Event <wbr/>List</span></a></li>
+<li><a href="#event-data"><span>Event <wbr/>Data</span></a></li></ul></div></details></div>
+<div class="site-menu">
+<nav class="tsd-navigation"><a href="../modules.html">forge.timers</a>
+<ul class="tsd-small-nested-navigation" id="tsd-nav-container">
+<li>Loading...</li></ul></nav></div></div></div><footer></footer>
+<div class="overlay"></div></body></html>

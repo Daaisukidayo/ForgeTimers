@@ -1,0 +1,260 @@
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>functions | forge.timers</title><link rel="icon" href="https://github.com/Daaisukidayo.png"/><meta name="description" content="Documentation for forge.timers"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script><script async src="../assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">forge.timers</a>
+<div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
+<ul role="listbox" id="tsd-search-results"></ul>
+<div id="tsd-search-status" aria-live="polite" aria-atomic="true">
+<div>Preparing search index...</div></div></dialog><a href="#" class="tsd-widget menu" id="tsd-toolbar-menu-trigger" data-toggle="menu" aria-label="Menu"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-menu"></use></svg></a></div></header>
+<div class="container container-main">
+<div class="col-content">
+<div class="tsd-page-title">
+<ul class="tsd-breadcrumb" aria-label="Breadcrumb">
+<li><a href="" aria-current="page">functions</a></li></ul></div>
+<div class="tsd-panel tsd-typography"><h1 id="functions" class="tsd-anchor-link">Functions<a href="#functions" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h1>
+<p>This guide lists the functions that read and manage timers of any kind, and the timer properties. For <code>$setTimeout</code>, <code>$setInterval</code>, <code>$setCron</code> and other functions of a single kind, see <a href="../#usage">Usage</a> in the README.</p>
+<p>Use <code>timeout</code>, <code>interval</code> or <code>cron</code> for <code>kind</code>. A timer can be stored without running, or running without a stored record.</p>
+<ol>
+<li><a href="#reading-timers">Reading Timers</a></li>
+<li><a href="#managing-timers">Managing Timers</a></li>
+<li><a href="#properties">Properties</a></li>
+</ol>
+<h2 id="reading-timers" class="tsd-anchor-link">Reading Timers<a href="#reading-timers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Returns</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$getTimer[kind;name;property?]</code></td>
+<td>Value or JSON object</td>
+<td>Reads a <a href="#properties">property</a> or the entire stored timer.</td>
+</tr>
+<tr>
+<td><code>$getAllTimers[kind?;property?;separator?]</code></td>
+<td>JSON array or text</td>
+<td>Lists stored timers, optionally filtered by kind. Supply a property and separator to join values as text.</td>
+</tr>
+<tr>
+<td><code>$findTimer[property;value;...]</code></td>
+<td>JSON array</td>
+<td>Finds stored timers matching every pair. Alias <code>$findTimers</code>.</td>
+</tr>
+<tr>
+<td><code>$timersCount[kind?]</code></td>
+<td>Number</td>
+<td>Counts all stored timers or only those of the specified kind.</td>
+</tr>
+<tr>
+<td><code>$timerExists[kind;name]</code></td>
+<td>Boolean</td>
+<td>Checks whether a record exists, including paused timers.</td>
+</tr>
+<tr>
+<td><code>$timerRunning[kind;name]</code></td>
+<td>Boolean</td>
+<td>Checks whether the timer is active on a reachable shard.</td>
+</tr>
+<tr>
+<td><code>$timerData[property?]</code></td>
+<td>Value or JSON object</td>
+<td>Reads the timer in a timer event or inside its own code. Anonymous timers must supply <code>data</code> to use this function.</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="js"><span class="hl-5">$getTimer</span><span class="hl-1">[</span><span class="hl-5">timeout</span><span class="hl-1">;</span><span class="hl-5">reminder</span><span class="hl-1">;</span><span class="hl-5">timeLeft</span><span class="hl-1">]</span><br/><span class="hl-5">$getAllTimers</span><span class="hl-1">[</span><span class="hl-5">interval</span><span class="hl-1">]</span><br/><span class="hl-5">$getAllTimers</span><span class="hl-1">[</span><span class="hl-5">interval</span><span class="hl-1">;</span><span class="hl-5">name</span><span class="hl-1">]                 </span><span class="hl-7">// [&quot;beat&quot;,&quot;daily&quot;]</span><br/><span class="hl-5">$getAllTimers</span><span class="hl-1">[</span><span class="hl-5">interval</span><span class="hl-1">;</span><span class="hl-5">name</span><span class="hl-1">;, ]              </span><span class="hl-7">// beat, daily</span><br/><span class="hl-5">$findTimer</span><span class="hl-1">[</span><span class="hl-5">channelID</span><span class="hl-1">;</span><span class="hl-5">$channelID</span><span class="hl-1">]</span><br/><span class="hl-5">$findTimer</span><span class="hl-1">[</span><span class="hl-5">authorID</span><span class="hl-1">;</span><span class="hl-5">$authorID</span><span class="hl-1">;</span><span class="hl-5">kind</span><span class="hl-1">;</span><span class="hl-5">cron</span><span class="hl-1">]     </span><span class="hl-7">// cron jobs scheduled by this user</span><br/><span class="hl-5">$findTimer</span><span class="hl-1">[</span><span class="hl-5">paused</span><span class="hl-1">;</span><span class="hl-3">true</span><span class="hl-1">]</span>
+</code><button type="button">Copy</button></pre>
+
+<h2 id="managing-timers" class="tsd-anchor-link">Managing Timers<a href="#managing-timers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Returns</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$rescheduleTimer[kind;name;schedule;timezone?]</code></td>
+<td>Boolean</td>
+<td>Changes the duration of a timeout or interval, or the expression and optional time zone of a cron job.</td>
+</tr>
+<tr>
+<td><code>$extendTimer[kind;name;time]</code></td>
+<td>Boolean</td>
+<td>Shifts the next execution without changing the recurring schedule. For overdue timers the delay starts now. Negative values advance timeouts and intervals. Cron jobs reject them with <code>false</code>.</td>
+</tr>
+<tr>
+<td><code>$pauseTimer[kind;name]</code></td>
+<td>Boolean</td>
+<td>Pauses a timer and saves its remaining delay.</td>
+</tr>
+<tr>
+<td><code>$resumeTimer[kind;name]</code></td>
+<td>Boolean</td>
+<td>Resumes a paused timer with its saved variables.</td>
+</tr>
+<tr>
+<td><code>$executeTimer[kind;name]</code></td>
+<td>Boolean</td>
+<td>Runs the stored code once, even while paused. Alias <code>$runTimer</code>.</td>
+</tr>
+<tr>
+<td><code>$clearTimer[kind;name]</code></td>
+<td>Boolean</td>
+<td>Returns <code>true</code> if it canceled the active schedule or deleted the record. Aliases include <code>$stopTimer</code> and <code>$deleteTimer</code>.</td>
+</tr>
+<tr>
+<td><code>$clearTimers[property;value;...]</code></td>
+<td>Number</td>
+<td>Cancels stored timers matching all filters. Counts each canceled schedule or deleted record once, including deleted paused timers. Aliases include <code>$stopTimers</code> and <code>$deleteTimers</code>.</td>
+</tr>
+<tr>
+<td><code>$wipeTimers</code></td>
+<td>Number</td>
+<td>Cancels active named timers on reachable shards and attempts to clear all stored records. Returns the number of active timers canceled.</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="js"><span class="hl-5">$rescheduleTimer</span><span class="hl-1">[</span><span class="hl-5">timeout</span><span class="hl-1">;</span><span class="hl-5">reminder</span><span class="hl-1">;30</span><span class="hl-5">m</span><span class="hl-1">]</span><br/><span class="hl-5">$rescheduleTimer</span><span class="hl-1">[</span><span class="hl-5">cron</span><span class="hl-1">;</span><span class="hl-5">standup</span><span class="hl-1">;</span><span class="hl-6">0</span><span class="hl-1"> </span><span class="hl-6">17</span><span class="hl-1"> * * </span><span class="hl-6">1</span><span class="hl-1">-</span><span class="hl-6">5</span><span class="hl-1">]</span><br/><span class="hl-5">$rescheduleTimer</span><span class="hl-1">[</span><span class="hl-5">cron</span><span class="hl-1">;</span><span class="hl-5">standup</span><span class="hl-1">;</span><span class="hl-6">0</span><span class="hl-1"> </span><span class="hl-6">9</span><span class="hl-1"> * * </span><span class="hl-6">1</span><span class="hl-1">-</span><span class="hl-6">5</span><span class="hl-1">;</span><span class="hl-5">Europe</span><span class="hl-1">/</span><span class="hl-5">London</span><span class="hl-1">]</span><br/><span class="hl-5">$extendTimer</span><span class="hl-1">[</span><span class="hl-5">timeout</span><span class="hl-1">;</span><span class="hl-5">reminder</span><span class="hl-1">;10</span><span class="hl-5">m</span><span class="hl-1">]</span>
+</code><button type="button">Copy</button></pre>
+
+<ul>
+<li><strong>Pausing.</strong> Paused timers survive restarts unless <code>persist</code> is <code>false</code>. Timeouts and intervals resume with the remaining delay. A paused cron job keeps its deadline. If it has passed, the job resumes at the next match. Extending or rescheduling a paused timer keeps it paused.</li>
+<li><strong>Manual execution.</strong> <code>$executeTimer</code> leaves the record and deadline unchanged, does not count as a scheduled tick and emits no timer events. If the code runs on another shard, the function waits up to 15 seconds for it to finish, then returns <code>false</code> even if the code is still running.</li>
+<li><strong>Bulk cancellation.</strong> Preview the matching records with <code>$findTimer</code> before using the same filters with <code>$clearTimers</code>.</li>
+</ul>
+<div class="tsd-alert tsd-alert-warning"><div class="tsd-alert-title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="../assets/icons.svg#icon-alertWarning"></use></svg><span>Warning</span></div><p>
+<code>$wipeTimers</code> deletes paused records but counts only active schedules. Anonymous timers keep running. If storage never opened, <code>$wipeTimers</code> cancels active named timers in memory only. If a database wipe fails, the function reports an error and stored timers may return on restart.</p>
+</div>
+<h2 id="properties" class="tsd-anchor-link">Properties<a href="#properties" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Use these names with <code>$getTimer</code>, <code>$timerData</code>, <code>$oldTimer</code>, <code>$newTimer</code> and property filters.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>String</td>
+<td>Unique storage key in the form <code>kind:name</code>.</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>String</td>
+<td>Timer name, unique within its kind.</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td>String</td>
+<td><code>timeout</code>, <code>interval</code> or <code>cron</code>.</td>
+</tr>
+<tr>
+<td><code>code</code></td>
+<td>String</td>
+<td>ForgeScript code to execute.</td>
+</tr>
+<tr>
+<td><code>duration</code></td>
+<td>Number (ms)</td>
+<td>Timeout delay or interval length. Always <code>0</code> for cron jobs.</td>
+</tr>
+<tr>
+<td><code>cron</code></td>
+<td>String</td>
+<td>Cron expression. Empty for other timer kinds.</td>
+</tr>
+<tr>
+<td><code>timezone</code></td>
+<td>String</td>
+<td>Cron time zone. Empty for other timer kinds.</td>
+</tr>
+<tr>
+<td><code>timestamp</code></td>
+<td>Number</td>
+<td>Creation time as a Unix timestamp in milliseconds.</td>
+</tr>
+<tr>
+<td><code>fireAt</code></td>
+<td>Number</td>
+<td>Next execution time as a Unix timestamp in milliseconds.</td>
+</tr>
+<tr>
+<td><code>timeLeft</code></td>
+<td>Number (ms)</td>
+<td>Remaining delay, frozen while paused and zero when due or overdue.</td>
+</tr>
+<tr>
+<td><code>paused</code></td>
+<td>Boolean</td>
+<td>Whether the timer is paused.</td>
+</tr>
+<tr>
+<td><code>guildID</code></td>
+<td>Snowflake</td>
+<td>Guild where the timer was scheduled, if any.</td>
+</tr>
+<tr>
+<td><code>channelID</code></td>
+<td>Snowflake</td>
+<td>Original channel, if available.</td>
+</tr>
+<tr>
+<td><code>authorID</code></td>
+<td>Snowflake</td>
+<td>User who scheduled the timer.</td>
+</tr>
+<tr>
+<td><code>messageID</code></td>
+<td>Snowflake</td>
+<td>Original message, if available.</td>
+</tr>
+<tr>
+<td><code>args</code></td>
+<td>JSON array</td>
+<td>Command arguments captured when the timer was scheduled.</td>
+</tr>
+<tr>
+<td><code>config</code></td>
+<td>JSON object</td>
+<td>Explicit per-timer overrides, empty if none were provided.</td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td>String</td>
+<td>Custom text supplied when scheduling the timer, empty by default.</td>
+</tr>
+</tbody>
+</table>
+</div></div>
+<div class="col-sidebar">
+<div class="page-menu">
+<div class="tsd-navigation settings">
+<details class="tsd-accordion"><summary class="tsd-accordion-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
+<h3>Settings</h3></summary>
+<div class="tsd-accordion-details">
+<div class="tsd-filter-visibility"><span class="settings-label">Member Visibility</span>
+<ul id="tsd-filter-options">
+<li class="tsd-filter-item"><label class="tsd-filter-input"><input type="checkbox" id="tsd-filter-protected" name="protected"/><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect class="tsd-checkbox-background" width="30" height="30" x="1" y="1" rx="6" fill="none"></rect><path class="tsd-checkbox-checkmark" d="M8.35422 16.8214L13.2143 21.75L24.6458 10.25" stroke="none" stroke-width="3.5" stroke-linejoin="round" fill="none"></path></svg><span>Protected</span></label></li>
+<li class="tsd-filter-item"><label class="tsd-filter-input"><input type="checkbox" id="tsd-filter-inherited" name="inherited" checked/><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect class="tsd-checkbox-background" width="30" height="30" x="1" y="1" rx="6" fill="none"></rect><path class="tsd-checkbox-checkmark" d="M8.35422 16.8214L13.2143 21.75L24.6458 10.25" stroke="none" stroke-width="3.5" stroke-linejoin="round" fill="none"></path></svg><span>Inherited</span></label></li>
+<li class="tsd-filter-item"><label class="tsd-filter-input"><input type="checkbox" id="tsd-filter-external" name="external"/><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect class="tsd-checkbox-background" width="30" height="30" x="1" y="1" rx="6" fill="none"></rect><path class="tsd-checkbox-checkmark" d="M8.35422 16.8214L13.2143 21.75L24.6458 10.25" stroke="none" stroke-width="3.5" stroke-linejoin="round" fill="none"></path></svg><span>External</span></label></li></ul></div>
+<div class="tsd-theme-toggle"><label class="settings-label" for="tsd-theme">Theme</label><select id="tsd-theme"><option value="os">OS</option><option value="light">Light</option><option value="dark">Dark</option></select></div></div></details></div>
+<details open class="tsd-accordion tsd-page-navigation"><summary class="tsd-accordion-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
+<h3>On This Page</h3></summary>
+<div class="tsd-accordion-details"><a href="#functions"><span>Functions</span></a>
+<ul>
+<li><a href="#reading-timers"><span>Reading <wbr/>Timers</span></a></li>
+<li><a href="#managing-timers"><span>Managing <wbr/>Timers</span></a></li>
+<li><a href="#properties"><span>Properties</span></a></li></ul></div></details></div>
+<div class="site-menu">
+<nav class="tsd-navigation"><a href="../modules.html">forge.timers</a>
+<ul class="tsd-small-nested-navigation" id="tsd-nav-container">
+<li>Loading...</li></ul></nav></div></div></div><footer></footer>
+<div class="overlay"></div></body></html>

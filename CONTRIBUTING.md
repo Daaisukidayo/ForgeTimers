@@ -157,7 +157,7 @@ The smoke runner disables those interactive commands. Each scenario starts the b
 
 - Use four spaces, no semicolons, a print width of 120 and ES5 trailing commas. Run `npm run tidy` before staging changes.
 - Explain non-obvious constraints in short comments. Keep public JSDoc accurate about units, defaults and failure cases.
-- Write the [README](README.md) and the [guides](guides) for ForgeScript bot authors. Details that few bots need belong in a guide. List a new guide in [index.ts](src/index.ts) to add it to the documentation site. Keep development commands, test configuration and release instructions in this file.
+- Write the [README](README.md) and the [guides](guides) for ForgeScript bot authors. The [function](guides/functions.md) and [event](guides/events.md) references, as well as details that few bots need, belong in a guide. Keep development commands, test configuration and release instructions in this file.
 
 ## Pull Requests
 

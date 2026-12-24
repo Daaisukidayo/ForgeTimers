@@ -1,6 +1,8 @@
 {
     "$schema": "https://typedoc.org/schema.json",
     "entryPoints": ["./src"],
+    "projectDocuments": ["./guides/*.md"],
+    "alwaysCreateEntryPointModule": false,
     "out": "./docs",
     "gitRevision": "dev",
     "sourceLinkTemplate": "https://github.com/Daaisukidayo/ForgeTimers/blob/{gitRevision}/{path}#L{line}",

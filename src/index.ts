@@ -1,9 +1,3 @@
-/**
- * @module
- * @document ../guides/migration.md
- * @document ../guides/sharding.md
- */
-
 export * from "./handlers"
 export * from "./managers"
 export * from "./structures"
