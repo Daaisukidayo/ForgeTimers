@@ -32,7 +32,10 @@ export declare class TimersManager {
     mapOf(kind: TimerKind): Map<string, NodeJS.Timeout> | undefined;
     /** Checks for a local handle or claim, including a pending restore. */
     isLive(kind: TimerKind, name: string): boolean;
-    /** Invalidates pending starts and clears local schedules for shutdown. Stored records survive. */
+    /**
+     * Invalidates pending starts and clears local schedules for shutdown.
+     * Stored records survive, but this process does not restore them anymore.
+     */
     standDown(): void;
     /**
      * Reads and updates a timer in one queued operation.

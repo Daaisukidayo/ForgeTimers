@@ -79,7 +79,9 @@ export declare class Database {
     /** @internal Undoes a start that failed, expired or was refused, without replacing a later update. */
     static rollbackStart(timer: Timer, previous: Timer | null): Promise<boolean>;
     /**
-     * Deletes a stored timer.
+     * Deletes a stored timer. Repeats a failed request once, except when SQLite reports a lock.
+     * @returns The deletion result. After a successful repeat, `affected` is always 1.
+     * @throws If SQLite reports a lock or the repeat fails too.
      */
     static delete(kind: TimerKind, name: string): Promise<import("./stores").IDeleteResult>;
     /**

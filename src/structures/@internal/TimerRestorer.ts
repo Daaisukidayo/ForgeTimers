@@ -74,7 +74,8 @@ export class TimerRestorer {
         let dropped = 0
 
         for (const timer of timers) {
-            if (!this.scheduler.isRestoring) return
+            // A wipe ends the scan but not the startup
+            if (!this.scheduler.isRestoring) break
             try {
                 if (!this.isLocalTimer(timer)) continue
                 const kept = await this.coordinator.coordinateRestore(timer, (row) => this.restoreTimer(row, dueNow))
@@ -92,18 +93,19 @@ export class TimerRestorer {
             }
         }
 
+        if (this.scheduler.stoodDown) return
         runOverdue()
         await Promise.allSettled(runs)
 
         const { emitter } = this.timers
-        if (emitter.listenerCount(TimerEvent.timersReady)) {
+        if (!this.scheduler.stoodDown && emitter.listenerCount(TimerEvent.timersReady)) {
             emitSafely(emitter, TimerEvent.timersReady, { event: { restored, dropped } })
         }
     }
 
     /**
      * Reads the stored timers. Retries failed reads because a locked file or a lost connection can recover.
-     * @returns The timers or undefined if every read failed or startup was canceled.
+     * @returns The timers or undefined if every read failed. The list is empty if a wipe or `standDown` came first.
      */
     private async readStoredTimers() {
         for (let attempt = 0; this.scheduler.isRestoring; attempt++) {
@@ -124,6 +126,7 @@ export class TimerRestorer {
                 return
             }
         }
+        return []
     }
 
     private getDropReason(timer: Timer, config: ITimerOverrides) {

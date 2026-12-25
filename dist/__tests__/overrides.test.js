@@ -43,6 +43,13 @@ const stored = (kind, duration, dueIn, config) => (0, harness_1.persist)(new har
         const row = await harness_1.Database.get(harness_1.TimerKind.interval, "n");
         strict_1.default.equal(row.config.restoredTicksLimit, "Infinity", "as a number it would read back as null");
     });
+    (0, node_test_1.it)("writes Infinity as a string for a timer created in JavaScript", async () => {
+        const config = { maxOverdue: Infinity, restoredTicksLimit: Infinity };
+        const timer = new harness_1.Timer({ name: "n", kind: harness_1.TimerKind.interval, code: "x", duration: 60_000, config });
+        await harness.client.timers.start(timer, async () => undefined);
+        const row = await harness_1.Database.get(harness_1.TimerKind.interval, "n");
+        strict_1.default.deepEqual(row.config, { maxOverdue: "Infinity", restoredTicksLimit: "Infinity" });
+    });
     (0, node_test_1.it)("refuses a negative maxOverdue on a timeout", async () => {
         await (0, harness_1.run)(harness, "$setTimeout[x;1h;n;;-1]");
         strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), null, "nothing should have been scheduled");

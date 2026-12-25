@@ -5,6 +5,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
+const Logger_1 = require("../structures/@internal/Logger");
+const types_1 = require("../types");
 const harness_1 = require("./support/harness");
 let harness;
 (0, harness_1.useHarness)((booted) => (harness = booted));
@@ -24,6 +26,21 @@ function losesReplies() {
     });
 }
 const timer = (name, kind = harness_1.TimerKind.timeout, duration = 50) => new harness_1.Timer({ name, kind, code: `$testMark[${name}]`, duration, channelID: "chan-1" });
+/** Simulates a connection reset during the first deletion, before or after the record is deleted. */
+function resetsFirstDeletion(t, afterDeleting = false) {
+    const store = harness_1.Database["activeStore"];
+    const real = store.delete.bind(store);
+    let failures = 1;
+    t.mock.method(store, "delete", async (...args) => {
+        const fails = failures-- > 0;
+        if (fails && !afterDeleting)
+            throw new Error("the connection was reset");
+        const result = await real(...args);
+        if (fails)
+            throw new Error("the connection was reset");
+        return result;
+    });
+}
 (0, node_test_1.describe)("a database that never opened", () => {
     (0, node_test_1.it)("runs timers without writing a tick or a spent timeout down", async () => {
         const writes = [];
@@ -41,6 +58,23 @@ const timer = (name, kind = harness_1.TimerKind.timeout, duration = 50) => new h
             harness.ext.ready = ready;
         }
     });
+    (0, node_test_1.it)("reports the data of a canceled timer", async () => {
+        const canceled = [];
+        const onCancel = ({ timer }) => void canceled.push(timer?.data);
+        const ready = harness.ext.ready;
+        harness.ext.ready = Promise.resolve(false);
+        harness.ext.emitter.on(types_1.TimerEvent.timerCancel, onCancel);
+        try {
+            await (0, harness_1.run)(harness, "$setTimeout[x;1h;a;;;payload]");
+            strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimer[timeout;a]"), "true");
+            strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimer[timeout;a]"), "false");
+        }
+        finally {
+            harness.ext.emitter.off(types_1.TimerEvent.timerCancel, onCancel);
+            harness.ext.ready = ready;
+        }
+        strict_1.default.deepEqual(canceled, ["payload"]);
+    });
     (0, node_test_1.it)("cancels a timer requested right before the cancel", async () => {
         const manager = harness.ext.timersManager;
         const ready = harness.ext.ready;
@@ -57,6 +91,52 @@ const timer = (name, kind = harness_1.TimerKind.timeout, duration = 50) => new h
             harness.ext.ready = ready;
         }
     });
+});
+(0, node_test_1.it)("deletes a finished timeout if the first attempt fails, so that it does not run again", async (t) => {
+    const log = t.mock.method(Logger_1.Logger, "error", () => undefined);
+    resetsFirstDeletion(t);
+    await (0, harness_1.run)(harness, "$setTimeout[$testMark[once];20;a]");
+    strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("once")));
+    strict_1.default.ok(await (0, harness_1.waitFor)(async () => !(await harness_1.Database.get(harness_1.TimerKind.timeout, "a")), 1000), "the record is left");
+    strict_1.default.deepEqual(harness_1.marks, ["once"]);
+    strict_1.default.match(String(log.mock.calls[0]?.arguments[0]), /connection was reset/);
+});
+(0, node_test_1.it)("deletes the record of a canceled timer if the first attempt fails", async (t) => {
+    t.mock.method(Logger_1.Logger, "error", () => undefined);
+    await (0, harness_1.run)(harness, "$setTimeout[x;1h;a]");
+    resetsFirstDeletion(t);
+    strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimer[timeout;a]"), "true");
+    strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "a"), null);
+});
+(0, node_test_1.it)("reports a dropped timer if the reply to its deletion is lost", async (t) => {
+    t.mock.method(Logger_1.Logger, "error", () => undefined);
+    const expired = timer("a");
+    expired.config = { maxOverdue: 10 };
+    await (0, harness_1.persist)(expired, Date.now() - 1000);
+    resetsFirstDeletion(t, true);
+    const reported = [];
+    const onDrop = ({ timer }) => void reported.push(timer?.name);
+    const onReady = ({ event }) => void reported.push(event);
+    harness.ext.emitter.on(types_1.TimerEvent.timerDrop, onDrop).on(types_1.TimerEvent.timersReady, onReady);
+    try {
+        await harness.ready();
+    }
+    finally {
+        harness.ext.emitter.off(types_1.TimerEvent.timerDrop, onDrop).off(types_1.TimerEvent.timersReady, onReady);
+    }
+    strict_1.default.deepEqual(reported, ["a", { restored: 0, dropped: 1 }]);
+});
+(0, node_test_1.it)("does not repeat a deletion after SQLite has waited for a lock", async (t) => {
+    t.mock.method(Logger_1.Logger, "error", () => undefined);
+    let attempts = 0;
+    t.mock.method(harness_1.Database["activeStore"], "delete", async () => {
+        attempts++;
+        throw Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
+    });
+    await (0, harness_1.run)(harness, "$setTimeout[$testMark[once];20;a]");
+    strict_1.default.ok(await (0, harness_1.waitFor)(() => attempts > 0 && !harness.client.timeouts.has("a")));
+    await harness.client.timers.scheduler.waitForPendingWrites(harness_1.TimerKind.timeout, "a");
+    strict_1.default.equal(attempts, 1);
 });
 (0, node_test_1.it)("keeps the previous schedule when a replacement fails", async () => {
     await (0, harness_1.run)(harness, "$setTimeout[old;1h;a]");

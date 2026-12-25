@@ -18,5 +18,5 @@ export declare function setLongInterval(duration: number, fn: () => unknown, onA
 /** Checks that the delay and deadline are safe integers in milliseconds. */
 export declare function validDelay(ms: number, from?: number): boolean;
 /** Truncates fractional milliseconds before checking the delay and its deadline. */
-export declare function normalizeDelay(ms: number | undefined, from?: number): number | undefined;
+export declare function normalizeDelay(ms: number | null | undefined, from?: number): number | undefined;
 //# sourceMappingURL=longTimers.d.ts.map

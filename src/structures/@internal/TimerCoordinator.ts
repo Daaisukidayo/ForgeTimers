@@ -228,9 +228,11 @@ export class TimerCoordinator {
             // Keep the live callback on its original shard while the lowest shard serializes starts
             const deadline = Date.now() + this.requestTimeout
             const request = { id, token: randomUUID(), origin: shard.ids[0], deadline }
-            this.pendingStarts.set(request.token, () => {
+            let finished = false
+            this.pendingStarts.set(request.token, async () => {
                 if (Date.now() >= deadline) throw new Error("Timer shard request timed out.")
-                return start(deadline)
+                await start(deadline)
+                finished = true
             })
             try {
                 await onLowestShard(
@@ -250,6 +252,9 @@ export class TimerCoordinator {
                         if (!ok) throw new Error("Could not coordinate the timer start.")
                     }
                 )
+            } catch (error) {
+                // The coordinator can exit before it confirms a finished start
+                if (!finished) throw error
             } finally {
                 this.pendingStarts.delete(request.token)
             }
@@ -315,11 +320,13 @@ export class TimerCoordinator {
                 return null
             }
         }
-        const hosts = await withinDeadline(
-            Promise.all(Array.from({ length: shard.count }, (_, id) => lookup(id))),
+        const lookups = Array.from({ length: shard.count }, (_, id) => lookup(id))
+        // One claim is enough. All shards have to answer only if none of them runs the timer
+        const host = Promise.any(lookups.map(async (request) => (await request) ?? Promise.reject(new Error())))
+        return withinDeadline(
+            host.catch(() => Promise.all(lookups).then(() => undefined)),
             deadline
         )
-        return hosts.find((host) => host != null)
     }
 
     private async sendRequest(owner: number, request: Control, deadline = Date.now() + this.requestTimeout) {

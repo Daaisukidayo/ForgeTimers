@@ -175,11 +175,9 @@ describe("wiping timers armed in another process", () => {
             ({ client }) => options?.shard === undefined || client.shard.ids.includes(options.shard)
         )
         if (!targets.length) throw new Error(`Shard ${options?.shard} could not be found.`)
-        const results = await Promise.all(
-            targets.map(({ client }) =>
-                new Function("context", `return (${fn})(this,context)`).call(client, structuredClone(options?.context))
-            )
-        )
+        // discord.js writes the context into the script as JSON
+        const script = `return (${fn})(this,${JSON.stringify(options?.context)})`
+        const results = await Promise.all(targets.map(({ client }) => new Function(script).call(client)))
         return options?.shard === undefined ? results : results[0]
     }
 
@@ -789,6 +787,67 @@ describe("wiping timers armed in another process", () => {
             assert.ok(harness.client.intervals.has("n"))
         })
     }
+
+    it("controls and replaces a timer while a shard that does not run it hangs", { timeout: 5000 }, async () => {
+        const manager = sibling.ext.timersManager
+        const coordinator = manager["coordinator"]
+        const original = coordinator["requestTimeout"]
+        await arm(TimerKind.interval, 60_000)
+        sibling.client.shard.broadcastEval = (fn: unknown, options?: { context: unknown; shard?: number }) =>
+            options?.shard === (owner + 2) % 4 ? new Promise(() => undefined) : broadcastEval(fn, options)
+        coordinator["requestTimeout"] = 150
+        try {
+            assert.ok(await manager.isRunning(TimerKind.interval, "n"))
+            assert.ok(await extend(manager))
+            await run(sibling, "$setInterval[$testMark[new];2h;n]")
+            assert.equal((await Database.get(TimerKind.interval, "n"))?.duration, 7_200_000)
+            assert.deepEqual(await stop(manager), { cleared: true, forgotten: true })
+        } finally {
+            coordinator["requestTimeout"] = original
+        }
+        assert.equal(harness.client.intervals.has("n"), false)
+    })
+
+    it("rejects an invalid duration for a timer on another shard", async () => {
+        const { fireAt } = await arm(TimerKind.interval, 60_000)
+        const manager = sibling.ext.timersManager
+        for (const duration of [NaN, Infinity, -Infinity]) {
+            assert.equal(await manager.reschedule(TimerKind.interval, "n", duration), false)
+            assert.equal(await manager.extend(TimerKind.interval, "n", duration), false)
+        }
+        const stored = await Database.get(TimerKind.interval, "n")
+        assert.equal(stored?.duration, 60_000)
+        assert.equal(stored?.fireAt, fireAt)
+    })
+
+    it("does not control timers without a guild in a manager without shard 0", async () => {
+        sibling.client.shard.ids = [2]
+        for (const paused of [false, true]) {
+            const timer = new Timer({ kind: TimerKind.interval, name: "n", code: "hello", duration: 60_000 })
+            if (paused) timer.pausedAt = Date.now()
+            await persist(timer)
+
+            // Shard 0 of another manager can start the timer between any two reads
+            for (const control of [
+                "$resumeTimer[interval;n]",
+                "$extendTimer[interval;n;1m]",
+                "$clearTimer[interval;n]",
+            ])
+                assert.equal(await run(harness, control), "false", `${control}, paused: ${paused}`)
+            assert.equal((await Database.get(TimerKind.interval, "n"))?.fireAt, timer.fireAt)
+        }
+    })
+
+    it("starts a timer if the coordinator's reply is lost", { timeout: 5000 }, async () => {
+        const restoreTimeout = loseTurnReply()
+        try {
+            await arm(TimerKind.interval, 60_000)
+        } finally {
+            restoreTimeout()
+        }
+        assert.ok(harness.client.intervals.has("n"))
+        assert.ok(await Database.get(TimerKind.interval, "n"))
+    })
 
     it("reports a completed control if the coordinator's reply is lost", { timeout: 5000 }, async () => {
         await arm(TimerKind.interval, 60_000)

@@ -7,7 +7,14 @@ import { CronExpressionParser } from "cron-parser"
  * @param timezone Time zone. Empty or null uses the process time zone.
  */
 function parse(expression: string, from: number, timezone?: string | null) {
-    return CronExpressionParser.parse(expression, { currentDate: new Date(from), tz: timezone || undefined })
+    // The parser reads an empty expression as every minute, but a timer without one has no schedule
+    if (!expression) throw new Error("the expression is empty")
+    return CronExpressionParser.parse(expression, {
+        currentDate: new Date(from),
+        tz: timezone || undefined,
+        // Without a seed, H gets a new random value on every parse
+        hashSeed: expression,
+    })
 }
 
 /**

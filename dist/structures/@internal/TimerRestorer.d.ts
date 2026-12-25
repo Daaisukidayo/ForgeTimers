@@ -23,7 +23,7 @@ export declare class TimerRestorer {
     private loadStoredTimers;
     /**
      * Reads the stored timers. Retries failed reads because a locked file or a lost connection can recover.
-     * @returns The timers or undefined if every read failed or startup was canceled.
+     * @returns The timers or undefined if every read failed. The list is empty if a wipe or `standDown` came first.
      */
     private readStoredTimers;
     private getDropReason;

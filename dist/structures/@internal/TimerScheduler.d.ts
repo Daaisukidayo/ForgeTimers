@@ -15,6 +15,8 @@ export declare class TimerScheduler {
      */
     private readonly memoryOnly;
     private revision;
+    /** Whether `standDown` was called. Stored timers then stay inactive until the next startup. */
+    stoodDown: boolean;
     /** Current claim on each timer name. `executing` marks a running timeout and does not pass to its replacement. */
     private readonly activeClaims;
     /** Most recent queued write for each timer. */
@@ -110,6 +112,7 @@ export declare class TimerScheduler {
      */
     reserveReplay(timer: Timer, task: (owns: () => boolean) => Promise<void>): () => Promise<void>;
     getClaim(kind: TimerKind, name: string): string | undefined;
+    getActive(kind: TimerKind, name: string): Timer | undefined;
     /** Returns the creation time of the active timer, which identifies it after its claim changes. */
     createdAt(kind: TimerKind, name: string): number | undefined;
     /**

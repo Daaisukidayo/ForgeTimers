@@ -134,6 +134,9 @@ function attach(ext, extensions = ["forge.db", "QuorielDB"]) {
         disarm() {
             // Release claims as well as scheduled handles between tests
             ext.timersManager?.standDown();
+            // The next test restores timers in the same process
+            if (ext.timersManager)
+                ext.timersManager["scheduler"].stoodDown = false;
         },
         reset() {
             harness.disarm();

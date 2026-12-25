@@ -63,8 +63,9 @@ class TimerRestorer {
         let restored = 0;
         let dropped = 0;
         for (const timer of timers) {
+            // A wipe ends the scan but not the startup
             if (!this.scheduler.isRestoring)
-                return;
+                break;
             try {
                 if (!this.isLocalTimer(timer))
                     continue;
@@ -85,16 +86,18 @@ class TimerRestorer {
                 runOverdue();
             }
         }
+        if (this.scheduler.stoodDown)
+            return;
         runOverdue();
         await Promise.allSettled(runs);
         const { emitter } = this.timers;
-        if (emitter.listenerCount(types_1.TimerEvent.timersReady)) {
+        if (!this.scheduler.stoodDown && emitter.listenerCount(types_1.TimerEvent.timersReady)) {
             (0, emitSafely_1.emitSafely)(emitter, types_1.TimerEvent.timersReady, { event: { restored, dropped } });
         }
     }
     /**
      * Reads the stored timers. Retries failed reads because a locked file or a lost connection can recover.
-     * @returns The timers or undefined if every read failed or startup was canceled.
+     * @returns The timers or undefined if every read failed. The list is empty if a wipe or `standDown` came first.
      */
     async readStoredTimers() {
         for (let attempt = 0; this.scheduler.isRestoring; attempt++) {
@@ -115,6 +118,7 @@ class TimerRestorer {
                 return;
             }
         }
+        return [];
     }
     getDropReason(timer, config) {
         if (timer.guildID && this.timers.options.pruneUnknownGuilds && !this.client.guilds.cache.has(timer.guildID))

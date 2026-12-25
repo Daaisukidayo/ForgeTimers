@@ -121,7 +121,9 @@ let harness;
         const targets = [harness, sibling].filter(({ client }) => options?.shard === undefined || client.shard.ids.includes(options.shard));
         if (!targets.length)
             throw new Error(`Shard ${options?.shard} could not be found.`);
-        const results = await Promise.all(targets.map(({ client }) => new Function("context", `return (${fn})(this,context)`).call(client, structuredClone(options?.context))));
+        // discord.js writes the context into the script as JSON
+        const script = `return (${fn})(this,${JSON.stringify(options?.context)})`;
+        const results = await Promise.all(targets.map(({ client }) => new Function(script).call(client)));
         return options?.shard === undefined ? results : results[0];
     };
     // Pause IPC at a known point to reproduce races without relying on timing
@@ -665,6 +667,64 @@ let harness;
             strict_1.default.ok(harness.client.intervals.has("n"));
         });
     }
+    (0, node_test_1.it)("controls and replaces a timer while a shard that does not run it hangs", { timeout: 5000 }, async () => {
+        const manager = sibling.ext.timersManager;
+        const coordinator = manager["coordinator"];
+        const original = coordinator["requestTimeout"];
+        await arm(harness_1.TimerKind.interval, 60_000);
+        sibling.client.shard.broadcastEval = (fn, options) => options?.shard === (owner + 2) % 4 ? new Promise(() => undefined) : broadcastEval(fn, options);
+        coordinator["requestTimeout"] = 150;
+        try {
+            strict_1.default.ok(await manager.isRunning(harness_1.TimerKind.interval, "n"));
+            strict_1.default.ok(await extend(manager));
+            await (0, harness_1.run)(sibling, "$setInterval[$testMark[new];2h;n]");
+            strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.duration, 7_200_000);
+            strict_1.default.deepEqual(await stop(manager), { cleared: true, forgotten: true });
+        }
+        finally {
+            coordinator["requestTimeout"] = original;
+        }
+        strict_1.default.equal(harness.client.intervals.has("n"), false);
+    });
+    (0, node_test_1.it)("rejects an invalid duration for a timer on another shard", async () => {
+        const { fireAt } = await arm(harness_1.TimerKind.interval, 60_000);
+        const manager = sibling.ext.timersManager;
+        for (const duration of [NaN, Infinity, -Infinity]) {
+            strict_1.default.equal(await manager.reschedule(harness_1.TimerKind.interval, "n", duration), false);
+            strict_1.default.equal(await manager.extend(harness_1.TimerKind.interval, "n", duration), false);
+        }
+        const stored = await harness_1.Database.get(harness_1.TimerKind.interval, "n");
+        strict_1.default.equal(stored?.duration, 60_000);
+        strict_1.default.equal(stored?.fireAt, fireAt);
+    });
+    (0, node_test_1.it)("does not control timers without a guild in a manager without shard 0", async () => {
+        sibling.client.shard.ids = [2];
+        for (const paused of [false, true]) {
+            const timer = new harness_1.Timer({ kind: harness_1.TimerKind.interval, name: "n", code: "hello", duration: 60_000 });
+            if (paused)
+                timer.pausedAt = Date.now();
+            await (0, harness_1.persist)(timer);
+            // Shard 0 of another manager can start the timer between any two reads
+            for (const control of [
+                "$resumeTimer[interval;n]",
+                "$extendTimer[interval;n;1m]",
+                "$clearTimer[interval;n]",
+            ])
+                strict_1.default.equal(await (0, harness_1.run)(harness, control), "false", `${control}, paused: ${paused}`);
+            strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.fireAt, timer.fireAt);
+        }
+    });
+    (0, node_test_1.it)("starts a timer if the coordinator's reply is lost", { timeout: 5000 }, async () => {
+        const restoreTimeout = loseTurnReply();
+        try {
+            await arm(harness_1.TimerKind.interval, 60_000);
+        }
+        finally {
+            restoreTimeout();
+        }
+        strict_1.default.ok(harness.client.intervals.has("n"));
+        strict_1.default.ok(await harness_1.Database.get(harness_1.TimerKind.interval, "n"));
+    });
     (0, node_test_1.it)("reports a completed control if the coordinator's reply is lost", { timeout: 5000 }, async () => {
         await arm(harness_1.TimerKind.interval, 60_000);
         const manager = harness.ext.timersManager;

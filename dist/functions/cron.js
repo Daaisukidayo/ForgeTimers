@@ -12,7 +12,15 @@ const cron_parser_1 = require("cron-parser");
  * @param timezone Time zone. Empty or null uses the process time zone.
  */
 function parse(expression, from, timezone) {
-    return cron_parser_1.CronExpressionParser.parse(expression, { currentDate: new Date(from), tz: timezone || undefined });
+    // The parser reads an empty expression as every minute, but a timer without one has no schedule
+    if (!expression)
+        throw new Error("the expression is empty");
+    return cron_parser_1.CronExpressionParser.parse(expression, {
+        currentDate: new Date(from),
+        tz: timezone || undefined,
+        // Without a seed, H gets a new random value on every parse
+        hashSeed: expression,
+    });
 }
 /**
  * Returns the next execution time for a cron expression.

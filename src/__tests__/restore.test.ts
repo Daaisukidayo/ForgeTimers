@@ -14,7 +14,7 @@ import {
     waitFor,
 } from "./support/harness"
 import { snapshotVars } from "../structures"
-import { IIntervalConfig, ITimeoutConfig } from "../types"
+import { IIntervalConfig, ITimeoutConfig, TimerEvent } from "../types"
 
 let harness: TestHarness
 
@@ -130,23 +130,89 @@ describe("restoring intervals", () => {
         assert.equal(marks.length, 2)
     })
 
-    it("stops a replay $wipeTimers reaches, which finds nothing scheduled to cancel", async () => {
+    it("stops a replay $wipeTimers reaches and counts its interval", async () => {
         configure({}, { restoredTicksLimit: Infinity })
         await persist(
             new Timer({
                 name: "n",
                 kind: TimerKind.interval,
-                code: "$testMark[n]$wipeTimers",
+                code: "$testMark[n]$testMark[wiped $wipeTimers]",
                 duration: 10_000,
                 channelID: "chan-1",
             }),
             Date.now() - 35_000
         )
-        await harness.ready()
+        const canceled: string[] = []
+        const onCancel = ({ timer }: { timer?: Timer }) => void canceled.push(timer!.id)
+        harness.ext.emitter.on(TimerEvent.timerCancel, onCancel)
+        try {
+            await harness.ready()
+        } finally {
+            harness.ext.emitter.off(TimerEvent.timerCancel, onCancel)
+        }
 
-        assert.equal(marks.length, 1, `4 ticks were due, the replay ran ${marks.length} past the wipe`)
+        assert.deepEqual(marks, ["n", "wiped 1"], "4 ticks were due, and the wipe had to stop the rest")
+        assert.deepEqual(canceled, ["interval:n"])
         assert.equal(harness.client.intervals.has("n"), false, "a wiped interval must not be re-armed")
         assert.equal(await Database.get(TimerKind.interval, "n"), null, "the wiped record was written back")
+    })
+
+    for (const end of ["wipe", "standDown"] as const) {
+        it(`${end === "wipe" ? "still reports" : "does not report"} timersReady if ${end} ends the scan`, async () => {
+            for (const name of ["a", "b", "c"]) await stored(TimerKind.timeout, 1000, -50, name)
+            const { coordinator } = harness.client.timers
+            const restore = coordinator.coordinateRestore.bind(coordinator)
+            let ended: Promise<unknown> | undefined
+            coordinator.coordinateRestore = async (...args: unknown[]) => {
+                const kept = await restore(...args)
+                ended ??= Promise.resolve(harness.client.timers[end]())
+                return kept
+            }
+            const reported: unknown[] = []
+            const onReady = ({ event }: { event?: unknown }) => void reported.push(event)
+            harness.ext.emitter.on(TimerEvent.timersReady, onReady)
+            try {
+                await harness.ready()
+                await ended
+            } finally {
+                harness.ext.emitter.off(TimerEvent.timersReady, onReady)
+                delete coordinator.coordinateRestore
+            }
+
+            assert.deepEqual(reported, end === "wipe" ? [{ restored: 1, dropped: 0 }] : [])
+            assert.deepEqual(marks, [], "a canceled timeout still ran")
+        })
+    }
+
+    it("still reports timersReady if a wipe starts before the timers are read", async () => {
+        await stored(TimerKind.timeout, 1000, -50)
+        const reported: unknown[] = []
+        const onReady = ({ event }: { event?: unknown }) => void reported.push(event)
+        harness.ext.emitter.on(TimerEvent.timersReady, onReady)
+        try {
+            const booted = harness.ready()
+            await Promise.all([booted, harness.client.timers.wipe()])
+        } finally {
+            harness.ext.emitter.off(TimerEvent.timersReady, onReady)
+        }
+
+        assert.deepEqual(reported, [{ restored: 0, dropped: 0 }])
+        assert.deepEqual(marks, [])
+    })
+
+    it("does not run an overdue timeout if its timerRestore listener stands the timers down", async () => {
+        for (const name of ["a", "b"]) await stored(TimerKind.timeout, 1000, -50, name)
+        harness.ext.emitter.once(TimerEvent.timerRestore, () => harness.client.timers.standDown())
+        await harness.ready()
+        assert.deepEqual(marks, [])
+    })
+
+    it("does not restore timers that were stood down before the client was ready", async () => {
+        await stored(TimerKind.timeout, 1000, -50)
+        harness.client.timers.standDown()
+        await harness.ready()
+        assert.deepEqual(marks, [])
+        assert.ok(await Database.get(TimerKind.timeout, "n"), "the record has to stay for the next startup")
     })
 
     it("stops a replay the script cancels partway through", async () => {

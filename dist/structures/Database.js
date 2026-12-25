@@ -312,10 +312,24 @@ class Database {
         return (await this.activeStore.delete(timer.kind, timer.name, timer)).affected === 1;
     }
     /**
-     * Deletes a stored timer.
+     * Deletes a stored timer. Repeats a failed request once, except when SQLite reports a lock.
+     * @returns The deletion result. After a successful repeat, `affected` is always 1.
+     * @throws If SQLite reports a lock or the repeat fails too.
      */
     static async delete(kind, name) {
-        return await this.activeStore.delete(kind, name);
+        const remove = () => this.activeStore.delete(kind, name);
+        try {
+            return await remove();
+        }
+        catch (error) {
+            // SQLite has already waited for the lock, and a repeat would freeze the bot again
+            if (error?.code === "SQLITE_BUSY")
+                throw error;
+            Logger_1.Logger.error(error);
+            await remove();
+            // The first request may have deleted the record before it failed
+            return { affected: 1 };
+        }
     }
     /**
      * Deletes every stored timer.

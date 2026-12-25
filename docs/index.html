@@ -151,6 +151,7 @@
 </tbody>
 </table>
 <p>Both <code>$setCron</code> and <code>$cronNext</code> use the current context's time zone if you omit <code>timezone</code>.</p>
+<p>An expression has five fields, or six if it starts with seconds. ForgeTimers does not reject shorter expressions: <code>9 * * *</code> runs every minute from 9:00 to 9:59.</p>
 <h2 id="configuration" class="tsd-anchor-link">Configuration<a href="#configuration" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>Pass these options to <code>new ForgeTimers()</code>.</p>
 <table>

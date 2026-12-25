@@ -54,8 +54,9 @@ export function validDelay(ms: number, from = Date.now()) {
 }
 
 /** Truncates fractional milliseconds before checking the delay and its deadline. */
-export function normalizeDelay(ms: number | undefined, from = Date.now()) {
-    if (ms === undefined) return undefined
+export function normalizeDelay(ms: number | null | undefined, from = Date.now()) {
+    // Requests between shards turn NaN and Infinity into null
+    if (ms == null) return undefined
     const delay = Math.trunc(ms)
     return validDelay(delay, from) ? delay : undefined
 }

@@ -24,6 +24,8 @@ class TimerScheduler {
      */
     memoryOnly = new WeakMap();
     revision = 0;
+    /** Whether `standDown` was called. Stored timers then stay inactive until the next startup. */
+    stoodDown = false;
     /** Current claim on each timer name. `executing` marks a running timeout and does not pass to its replacement. */
     activeClaims = new Map();
     /** Most recent queued write for each timer. */
@@ -44,7 +46,7 @@ class TimerScheduler {
         return this.isRestoring && !this.changedDuringRestore?.has(timer.id) && !this.isLive(timer.kind, timer.name);
     }
     async runRestore(scan) {
-        if (this.isRestoring)
+        if (this.isRestoring || this.stoodDown)
             return;
         this.changedDuringRestore = new Set();
         try {
@@ -342,15 +344,18 @@ class TimerScheduler {
     getClaim(kind, name) {
         return this.activeClaims.get(Timer_1.Timer.idOf(kind, name))?.claim;
     }
+    getActive(kind, name) {
+        return this.activeClaims.get(Timer_1.Timer.idOf(kind, name))?.timer;
+    }
     /** Returns the creation time of the active timer, which identifies it after its claim changes. */
     createdAt(kind, name) {
-        return this.activeClaims.get(Timer_1.Timer.idOf(kind, name))?.timer.timestamp;
+        return this.getActive(kind, name)?.timestamp;
     }
     /**
      * Returns the active timer if it has no stored record. A record under its name belongs to an earlier timer.
      */
     getMemoryOnly(kind, name) {
-        const timer = this.activeClaims.get(Timer_1.Timer.idOf(kind, name))?.timer;
+        const timer = this.getActive(kind, name);
         return timer && this.memoryOnly.has(timer) ? timer : undefined;
     }
     /**
@@ -388,6 +393,7 @@ class TimerScheduler {
      * Cancels local schedules and preserves stored timers for the next startup.
      */
     standDown() {
+        this.stoodDown = true;
         this.revision++;
         this.changedDuringRestore = undefined;
         for (const kind of Object.values(Timer_1.TimerKind)) {
@@ -406,7 +412,13 @@ class TimerScheduler {
         const cleared = new Set();
         const disarm = async () => {
             for (const kind of Object.values(Timer_1.TimerKind)) {
-                for (const name of [...(this.mapOf(kind)?.keys() ?? [])]) {
+                const names = new Set(this.mapOf(kind)?.keys());
+                // A restored timer can hold a claim before it has a handle
+                for (const { timer } of this.activeClaims.values()) {
+                    if (timer.kind === kind)
+                        names.add(timer.name);
+                }
+                for (const name of names) {
                     const id = Timer_1.Timer.idOf(kind, name);
                     const active = this.activeClaims.get(id)?.timer;
                     if (!this.clear(kind, name) || cleared.has(id))

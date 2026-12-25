@@ -145,6 +145,8 @@ $cronNext[0 9 * * 1-5;3;Europe/Kyiv]
 
 Both `$setCron` and `$cronNext` use the current context's time zone if you omit `timezone`.
 
+An expression has five fields, or six if it starts with seconds. ForgeTimers does not reject shorter expressions: `9 * * *` runs every minute from 9:00 to 9:59.
+
 ## Configuration
 
 Pass these options to `new ForgeTimers()`.

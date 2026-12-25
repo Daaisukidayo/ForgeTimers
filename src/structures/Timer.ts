@@ -1,6 +1,7 @@
 import { Snowflake } from "discord.js"
 import { IPersistedVars, VARS_SCHEMA_VERSION } from "./PersistedVars"
 import { missedRuns, nextRun } from "../functions/cron"
+import { overridesOf, readOverrides } from "../functions/overrides"
 import { IStoredOverrides } from "../types"
 
 export enum TimerKind {
@@ -273,7 +274,8 @@ export class Timer implements ITimer {
         this.authorID = options?.authorID ?? null
         this.messageID = options?.messageID ?? null
         this.args = options?.args
-        this.config = options?.config ?? null
+        // JSON turns Infinity into null
+        this.config = overridesOf(readOverrides(options?.config ?? {}))
         this.data = options?.data == null ? null : Timer.storable(options.data)
         this.vars = options?.vars
         this.timestamp = Date.now()

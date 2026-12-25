@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.MongoTimer = exports.Timer = exports.TimerKind = void 0;
 const PersistedVars_1 = require("./PersistedVars");
 const cron_1 = require("../functions/cron");
+const overrides_1 = require("../functions/overrides");
 var TimerKind;
 (function (TimerKind) {
     TimerKind["timeout"] = "timeout";
@@ -116,7 +117,8 @@ class Timer {
         this.authorID = options?.authorID ?? null;
         this.messageID = options?.messageID ?? null;
         this.args = options?.args;
-        this.config = options?.config ?? null;
+        // JSON turns Infinity into null
+        this.config = (0, overrides_1.overridesOf)((0, overrides_1.readOverrides)(options?.config ?? {}));
         this.data = options?.data == null ? null : Timer.storable(options.data);
         this.vars = options?.vars;
         this.timestamp = Date.now();

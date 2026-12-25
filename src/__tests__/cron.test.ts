@@ -61,6 +61,13 @@ describe("$setCron", () => {
         assert.equal(await run(harness, "$timerExists[cron;bad]"), "false")
     })
 
+    it("refuses an empty expression, which the parser reads as every minute", async () => {
+        assert.equal(await run(harness, "$setCron[x;;hollow]"), null)
+        assert.equal(await Database.get(TimerKind.cron, "hollow"), null)
+        assert.equal(await run(harness, "$cronNext[;1]"), null)
+        assert.throws(() => new Timer({ kind: TimerKind.cron, name: "hollow", cron: "" }), /empty/)
+    })
+
     it("runs on the expression, and keeps running", async () => {
         await run(harness, `$setCron[$testMark[tick];${EVERY_SECOND};beat]`)
 
@@ -85,6 +92,15 @@ it("requires a whole number of cron occurrences", async () => {
 })
 
 describe("$cronNext", () => {
+    it("keeps the time that H picks for an expression", () => {
+        const first = nextRun("H H * * *", Date.now(), "UTC")
+        for (let day = 1, last = first; day <= 5; day++) {
+            const next = nextRun("H H * * *", last, "UTC")
+            assert.equal(next - last, 86_400_000)
+            last = next
+        }
+    })
+
     it("lists the next occurrences in order", async () => {
         const listed = ((await run(harness, "$cronNext[0 9 * * *;3;UTC]")) as string).split(", ").map(Number)
 
@@ -368,15 +384,19 @@ describe("a cron across a restart", () => {
     it("refuses an expression it cannot read, leaving the old one alone", async () => {
         await run(harness, "$setCron[x;0 9 * * *;daily;UTC]")
 
-        assert.notEqual(await run(harness, "$rescheduleTimer[cron;daily;not a cron]"), "true")
-        assert.equal((await Database.get(TimerKind.cron, "daily"))!.cron, "0 9 * * *")
+        for (const expression of ["not a cron", ""]) {
+            assert.notEqual(await run(harness, `$rescheduleTimer[cron;daily;${expression}]`), "true")
+            assert.equal((await Database.get(TimerKind.cron, "daily"))!.cron, "0 9 * * *")
+        }
     })
 
     it("refuses one the manager is handed directly, without standing the cron down first", async () => {
         await run(harness, "$setCron[x;0 9 * * *;daily;UTC]")
 
         // Direct callers bypass native argument validation
-        assert.equal(await harness.ext.timersManager.rescheduleCron("daily", "garbage"), false)
+        for (const expression of ["garbage", ""]) {
+            assert.equal(await harness.ext.timersManager.rescheduleCron("daily", expression), false)
+        }
 
         assert.equal((await Database.get(TimerKind.cron, "daily"))!.cron, "0 9 * * *")
         assert.equal(await run(harness, "$timerRunning[cron;daily]"), "true", "it was cancelled by a refused call")

@@ -7,10 +7,13 @@ This guide explains how timers behave when a `ShardingManager` runs shards in se
 3. [Controls](#controls)
 4. [Routing Failures](#routing-failures)
 5. [Wiping Timers](#wiping-timers)
+6. [Several Managers](#several-managers)
 
 ## Restoration
 
-Guild timers restore on the shard that owns the guild. Timers without a guild restore on shard 0. If another process already runs the timer, it keeps the schedule. If shard 0 has no process, the other shards still restore their own guild timers. If a shard does not respond, ForgeTimers logs a warning and tries the affected timers again after the others until that shard responds or exits. The `timersReady` event waits for them.
+Guild timers restore on the shard that owns the guild. Timers without a guild restore on shard 0. If another process already runs the timer, it keeps the schedule. If shard 0 has no process, the other shards still restore their own guild timers. If only another shard restarts, the timers without a guild that it ran stay inactive until shard 0 restarts or you schedule them again, for example with `$rescheduleTimer`.
+
+If a shard does not respond, ForgeTimers logs a warning and tries the affected timers again after the others until that shard responds or exits. The `timersReady` event waits for them.
 
 ## Concurrent Starts
 
@@ -18,7 +21,7 @@ The lowest shard of a `ShardingManager`, normally shard 0, coordinates its named
 
 ## Controls
 
-Individual controls, such as `$pauseTimer` and `$clearTimer`, locate the active timer across processes. For a stored timer without an active schedule, they use the shard that owns its guild, or shard 0 if it has no guild. These controls take turns with starts of the same kind and name, except for `$executeTimer`.
+Individual controls, such as `$pauseTimer` and `$clearTimer`, locate the active timer across processes. For a stored timer without an active schedule, they use the shard that owns its guild. If it has no guild, they use shard 0 and return `false` if this manager does not run it. These controls take turns with starts of the same kind and name, except for `$executeTimer`.
 
 A control sent to another shard applies only to the timer that it found. If another control changes this timer before the request arrives, ForgeTimers repeats the request once. If a new timer takes the name in the meantime, it stays unchanged and the control returns `false`.
 
@@ -28,10 +31,14 @@ A JavaScript callback passed to `client.timers.start(timer, run)` runs on the ca
 
 ## Routing Failures
 
-ForgeTimers skips shards whose processes have yet to start or have exited. A shard request times out after 15 seconds. If ownership is uncertain, scheduling fails and individual controls return `false`.
+ForgeTimers skips shards whose processes have yet to start or have exited. A shard request times out after 15 seconds. If a shard does not respond and no other shard runs the timer, scheduling fails and individual controls return `false`.
 
 If a start expires during a write, ForgeTimers attempts to undo that write before a retry proceeds. A storage failure can prevent recovery.
 
 ## Wiping Timers
 
 The coordinator holds new starts and controls of stored timers without an active schedule until `$wipeTimers` finishes clearing storage. If it has no process, the calling shard attempts the wipe. Other shards that do not respond within 15 seconds are skipped, and their timers may keep running. If the coordinator is running but does not respond, the wipe fails after up to 30 seconds.
+
+## Several Managers
+
+A very large bot can split its shards between several managers, for example on different machines, with the `shardList` option of `ShardingManager`. Even with shared storage, a shard cannot reach timers that run in another manager. Schedule timers without a guild only in the manager that runs shard 0. Otherwise, shard 0 also starts the timer the next time it restarts, and the code runs in both managers.

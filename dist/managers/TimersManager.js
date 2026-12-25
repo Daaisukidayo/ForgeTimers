@@ -93,7 +93,10 @@ class TimersManager {
     isLive(kind, name) {
         return this.scheduler.isLive(kind, name);
     }
-    /** Invalidates pending starts and clears local schedules for shutdown. Stored records survive. */
+    /**
+     * Invalidates pending starts and clears local schedules for shutdown.
+     * Stored records survive, but this process does not restore them anymore.
+     */
     standDown() {
         this.scheduler.standDown();
     }
@@ -203,6 +206,7 @@ class TimersManager {
     }
     async cancelTimer(kind, name, filters, claim) {
         // Read first because clearing the timer releases the claim that identifies it
+        const active = this.scheduler.getActive(kind, name);
         const inMemory = filters ? undefined : this.scheduler.getMemoryOnly(kind, name);
         let cleared = claim === undefined && !filters && this.clear(kind, name);
         const storageReady = await this.timers.ready;
@@ -211,7 +215,7 @@ class TimersManager {
             // A start requested earlier may have scheduled the timer meanwhile
             if (!filters && (claim === undefined || this.scheduler.getClaim(kind, name) === claim))
                 cleared = this.clear(kind, name) || cleared;
-            this.scheduler.emitTimerCancel(kind, name, cleared, null);
+            this.scheduler.emitTimerCancel(kind, name, cleared, cleared ? active : null);
             return { cleared, forgotten: false };
         }
         // Queue the read and deletion together to protect subsequent replacements

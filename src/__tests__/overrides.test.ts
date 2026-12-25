@@ -60,6 +60,15 @@ describe("what a call records for itself", () => {
         assert.equal(row!.config!.restoredTicksLimit, "Infinity", "as a number it would read back as null")
     })
 
+    it("writes Infinity as a string for a timer created in JavaScript", async () => {
+        const config = { maxOverdue: Infinity, restoredTicksLimit: Infinity }
+        const timer = new Timer({ name: "n", kind: TimerKind.interval, code: "x", duration: 60_000, config })
+        await harness.client.timers.start(timer, async () => undefined)
+
+        const row = await Database.get(TimerKind.interval, "n")
+        assert.deepEqual(row!.config, { maxOverdue: "Infinity", restoredTicksLimit: "Infinity" })
+    })
+
     it("refuses a negative maxOverdue on a timeout", async () => {
         await run(harness, "$setTimeout[x;1h;n;;-1]")
 
