@@ -25,8 +25,10 @@ export interface ITimerStore {
     count?(kind?: TimerKind): Promise<number>
     /** Saves the full record. With insertOnly, an existing ID causes an error. */
     set(timer: Timer, insertOnly?: boolean): Promise<void>
-    /** Deletes one record if it matches the optional snapshot. */
-    delete(kind: TimerKind, name: string, expected?: Timer): Promise<IDeleteResult>
+    /** Saves only the next deadline. Returns false if the record is gone or belongs to a newer timer. */
+    saveDeadline?(timer: Timer): Promise<boolean>
+    /** Deletes one record if it matches the optional snapshot or creation time. */
+    delete(kind: TimerKind, name: string, expected?: Timer | number): Promise<IDeleteResult>
     /** Restores the previous record only while the expired start still owns the stored snapshot. */
     restoreIfUnchanged?(expected: Timer, previous: Timer): Promise<boolean>
     /** Waits until completed writes can survive a power failure. */

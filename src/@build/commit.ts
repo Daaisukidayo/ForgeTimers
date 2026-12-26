@@ -4,7 +4,6 @@ import prompt from "./prompt"
 
 const fileName = "./metadata/changelogs.json"
 
-/** Returns the output of a Git command, or null if it fails. */
 function git(...args: string[]) {
     const run = spawnSync("git", args, { encoding: "utf8" })
     return run.status === 0 ? run.stdout.trim() : null
@@ -59,10 +58,11 @@ async function main() {
     const index = git("write-tree")
     try {
         if (!index) throw new Error("Resolve the merge conflicts first.")
-        // TypeDoc links only the files that Git knows, so new files are added before the generation
+
         shown("add", ".")
-        // Another branch can have other natives than the compiled ones
+
         if (from !== branch) npm("compile")
+        process.env.DOCS_BRANCH = branch
         npm("generate")
 
         if (!hide) {
@@ -72,7 +72,6 @@ async function main() {
             writeFileSync(fileName, JSON.stringify(json), "utf8")
         }
 
-        // The generation also writes the version into new natives and events
         shown("add", ".")
         shown("commit", "-m", message)
     } catch (error) {

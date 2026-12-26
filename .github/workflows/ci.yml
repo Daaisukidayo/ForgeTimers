@@ -40,11 +40,13 @@ jobs:
   forgescript:
     name: forgescript ${{ matrix.forgescript }}
     runs-on: ubuntu-latest
+    # A failure on the development branch shows up without failing the workflow
+    continue-on-error: ${{ startsWith(matrix.forgescript, 'github:') }}
 
     strategy:
       fail-fast: false
       matrix:
-        forgescript: [2.7.0, latest]
+        forgescript: [2.7.0, latest, "github:tryforge/ForgeScript#dev"]
 
     steps:
       - uses: actions/checkout@v4
@@ -91,7 +93,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run docgen
+      - name: Generate files with the branch that the committed docs link to
+        run: |
+          if grep -qr "ForgeTimers/blob/main/src/" docs/classes; then export DOCS_BRANCH=main; fi
+          npm run docgen
       - name: Check generated files
         run: |
           git diff --exit-code -- src dist docs metadata

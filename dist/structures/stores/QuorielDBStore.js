@@ -86,14 +86,30 @@ class QuorielDBStore {
         // LMDB preserves the original object structure
         await this.db.putRecord(exports.QUORIEL_TYPE, key, { ...timer });
     }
+    saveDeadline({ id, timestamp, fireAt }) {
+        const key = keyOf(id);
+        return this.handle.transaction(() => {
+            const row = this.handle.get(key);
+            if (row?.timestamp !== timestamp)
+                return false;
+            this.handle.putSync(key, { ...row, fireAt });
+            return true;
+        });
+    }
     async delete(kind, name, expected) {
         const key = keyOf(Timer_1.Timer.idOf(kind, name));
-        if (expected) {
+        if (typeof expected === "object") {
             return this.handle.transactionSync(() => {
                 const row = this.handle.get(key);
                 if (!row || !(0, migration_1.sameTimer)(expected, Timer_1.Timer.from(row)))
                     return { affected: 0 };
                 return { affected: Number(this.handle.removeSync(key)) };
+            });
+        }
+        if (expected !== undefined) {
+            return this.handle.transaction(() => {
+                const row = this.handle.get(key);
+                return { affected: Number(row?.timestamp === expected && this.handle.removeSync(key)) };
             });
         }
         this.handle.resetReadTxn();

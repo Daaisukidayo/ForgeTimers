@@ -32,11 +32,15 @@ async function onLowestShard(shard, local, remote) {
             return await remote(id);
         }
         catch (error) {
-            if (!(error instanceof Error) || error.message !== `Shard ${id} could not be found.`)
+            if (!shardMissing(error, id))
                 throw error;
         }
     }
     return local();
+}
+/** Checks for a shard that this manager has not created. Another manager can run it. */
+function shardMissing(error, id) {
+    return error instanceof Error && error.message === `Shard ${id} could not be found.`;
 }
 /** Routes timer requests between shards. Only serializable data crosses process boundaries. */
 class TimerCoordinator {
@@ -342,7 +346,12 @@ class TimerCoordinator {
             const routed = { ...request, created: row.timestamp };
             if (shard.ids.includes(owner))
                 return await this.receiveRequest(routed, deadline);
-            return await this.sendRequest(owner, routed, deadline);
+            return await this.sendRequest(owner, routed, deadline).catch((error) => {
+                // The timer of another manager stops once its record is gone
+                if (request.action === "stop" && shardMissing(error, owner))
+                    return this.receiveRequest(routed, deadline);
+                throw error;
+            });
         }
         catch (error) {
             Logger_1.Logger.error(error);

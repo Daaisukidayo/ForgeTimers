@@ -14,6 +14,10 @@ export declare class TimerScheduler {
      * `null` if a stored timeout started this chain. Its record is no longer needed, so completion deletes any record.
      */
     private readonly memoryOnly;
+    /** Timers whose record can be missing or wrong after a failed write. Their next tick saves the whole timer. */
+    private readonly unsaved;
+    /** Longest wait in ms for a record that `isStored` reads. */
+    private readonly readTimeout;
     private revision;
     /** Whether `standDown` was called. Stored timers then stay inactive until the next startup. */
     stoodDown: boolean;
@@ -51,13 +55,24 @@ export declare class TimerScheduler {
      * @param activate Arms the callback on the calling shard while local ticks wait for this write.
      */
     saveAndScheduleTimer(timer: Timer, run: Runner | null, deadline?: number, claim?: string, activate?: () => Promise<boolean>): Promise<boolean | undefined>;
+    /** Makes the active timer save its whole record at the next tick after a change that may have been saved. */
+    markUnsaved({ kind, name }: Timer): void;
+    /** Restores the record from before a start. */
+    private undoStart;
     /** Checks for a schedule that a failed start must keep. A timeout that is already running has none left. */
     private hasSchedule;
     /** Marks a timer that could not be saved. It can replace a timeout that is still running its code. */
     private keepInMemory;
     private readBeforeStart;
+    /** Whether another manager can run shards of this bot and change its timers in storage. */
+    private get sharded();
+    /** Whether a record with another creation time belongs to a timer that another manager started. */
+    private hasOwnRecord;
+    /** Checks that another manager has not deleted or replaced a sharded timer. A failed read counts as stored. */
+    private isStored;
     /**
      * Skips the tick update if another operation has replaced the timer.
+     * Cancels a sharded timer if another manager has deleted or replaced its record.
      * @param timer Timer to write.
      * @param owns Claim check evaluated when the queued write starts.
      */
@@ -74,7 +89,7 @@ export declare class TimerScheduler {
      * @param run Timer callback.
      * @param owns Checks whether the claim is still valid.
      */
-    runTimeout(timer: Timer, run: Runner, owns: () => boolean): Promise<void>;
+    runTimeout(timer: Timer, run: Runner, owns: () => boolean): Promise<undefined>;
     /**
      * Emits the event if it has listeners. Logs errors from synchronous listeners without rethrowing them.
      * @param name Event to emit.

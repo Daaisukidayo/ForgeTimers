@@ -8,7 +8,6 @@ const node_child_process_1 = require("node:child_process");
 const node_fs_1 = require("node:fs");
 const prompt_1 = __importDefault(require("./prompt"));
 const fileName = "./metadata/changelogs.json";
-/** Returns the output of a Git command, or null if it fails. */
 function git(...args) {
     const run = (0, node_child_process_1.spawnSync)("git", args, { encoding: "utf8" });
     return run.status === 0 ? run.stdout.trim() : null;
@@ -61,11 +60,10 @@ async function main() {
     try {
         if (!index)
             throw new Error("Resolve the merge conflicts first.");
-        // TypeDoc links only the files that Git knows, so new files are added before the generation
         shown("add", ".");
-        // Another branch can have other natives than the compiled ones
         if (from !== branch)
             npm("compile");
+        process.env.DOCS_BRANCH = branch;
         npm("generate");
         if (!hide) {
             const { version } = require("../../package.json");
@@ -73,7 +71,6 @@ async function main() {
             json[version] = [{ message, timestamp: new Date(), author }, ...(json[version] ?? [])];
             (0, node_fs_1.writeFileSync)(fileName, JSON.stringify(json), "utf8");
         }
-        // The generation also writes the version into new natives and events
         shown("add", ".");
         shown("commit", "-m", message);
     }

@@ -828,15 +828,74 @@ describe("wiping timers armed in another process", () => {
             await persist(timer)
 
             // Shard 0 of another manager can start the timer between any two reads
-            for (const control of [
-                "$resumeTimer[interval;n]",
-                "$extendTimer[interval;n;1m]",
-                "$clearTimer[interval;n]",
-            ])
+            for (const control of ["$resumeTimer[interval;n]", "$extendTimer[interval;n;1m]"])
                 assert.equal(await run(harness, control), "false", `${control}, paused: ${paused}`)
             assert.equal((await Database.get(TimerKind.interval, "n"))?.fireAt, timer.fireAt)
         }
     })
+
+    for (const [control, result] of [
+        ["$clearTimer[interval;n]", "true"],
+        ["$clearInterval[n]", "true"],
+        ["$clearTimers[name;n]", "1"],
+    ]) {
+        it(`deletes the record of a timer in another manager with ${control}`, async () => {
+            sibling.client.shard.ids = [2]
+            // Both timers belong to shard 0, which another manager runs
+            for (const guildID of ["200000000000000000", undefined]) {
+                await persist(new Timer({ kind: TimerKind.interval, name: "n", code: "x", duration: 60_000, guildID }))
+                assert.equal(await run(harness, "$pauseTimer[interval;n]"), "false")
+                assert.equal(`${await run(harness, control)}`, result, `guild: ${guildID}`)
+                assert.equal(await Database.get(TimerKind.interval, "n"), null)
+            }
+        })
+    }
+
+    for (const control of [
+        "$pauseTimer[interval;n]",
+        "$extendTimer[interval;n;1m]",
+        "$rescheduleTimer[interval;n;2h]",
+        "$executeTimer[interval;n]",
+    ]) {
+        it(`does not apply ${control} to the timer that replaced it in another manager`, async () => {
+            await arm(TimerKind.interval, 60_000)
+            const code = "$testMark[new]"
+            await persist(new Timer({ kind: TimerKind.interval, name: "n", code, duration: 60_000, guildID }))
+            const replacement = await Database.get(TimerKind.interval, "n")
+
+            assert.equal(await run(harness, control), "false")
+            assert.deepEqual(await Database.get(TimerKind.interval, "n"), replacement)
+            assert.deepEqual(marks, [])
+        })
+    }
+
+    for (const kind of [TimerKind.interval, TimerKind.timeout] as const) {
+        it(`does not run a stored ${kind} after another manager deletes its record`, async () => {
+            await arm(kind, 50)
+            await Database.wipe()
+
+            assert.ok(await waitFor(() => !harness.ext.timersManager.isLive(kind, "n")), "the timer is still active")
+            assert.deepEqual(marks, [])
+            assert.deepEqual(await Database.getAll(), [])
+        })
+
+        it(`does not run a stored ${kind} after another manager replaces it`, async () => {
+            await arm(kind, 50)
+            await Database.set(new Timer({ kind, name: "n", code: "new", duration: 60_000 }))
+
+            assert.ok(await waitFor(() => !harness.ext.timersManager.isLive(kind, "n")), "the timer is still active")
+            assert.deepEqual(marks, [])
+            assert.equal((await Database.get(kind, "n"))?.code, "new")
+        })
+
+        it(`runs a stored ${kind} if the check of its record fails`, async (t) => {
+            await arm(kind, 50)
+            t.mock.method(Database, kind === TimerKind.timeout ? "get" : "saveDeadline", async () => {
+                throw new Error("Connection lost.")
+            })
+            assert.ok(await waitFor(() => marks.includes("n")))
+        })
+    }
 
     it("starts a timer if the coordinator's reply is lost", { timeout: 5000 }, async () => {
         const restoreTimeout = loseTurnReply()

@@ -80,6 +80,50 @@ function persistenceSuite(target) {
                 manager.clear(timer.kind, timer.name);
             }
         });
+        (0, node_test_1.it)("runs a sharded timer until its record is deleted", async () => {
+            const { client } = harness;
+            const manager = harness.ext.timersManager;
+            const timer = new harness_1.Timer({ kind: harness_1.TimerKind.interval, name: "n", code: "x", duration: 20 });
+            let runs = 0;
+            client.shard = { ids: [0], count: 2 };
+            try {
+                await manager["scheduler"].saveAndScheduleTimer(timer, async () => ({ ran: !!++runs }));
+                strict_1.default.ok(await (0, harness_1.waitFor)(() => runs > 2), "the timer does not recognize its record");
+                await harness_1.Database.wipe();
+                strict_1.default.ok(await (0, harness_1.waitFor)(() => !manager.isLive(timer.kind, timer.name)), "the timer is still active");
+                strict_1.default.equal(await harness_1.Database.count(), 0);
+            }
+            finally {
+                manager.clear(timer.kind, timer.name);
+                client.shard = null;
+            }
+        });
+        (0, node_test_1.it)("saves the next deadline only if the record still belongs to the timer", async () => {
+            const timer = sample();
+            await harness_1.Database.set(timer);
+            const previous = await harness_1.Database.get(timer.kind, timer.name);
+            timer.fireAt += 60_000;
+            strict_1.default.equal(await harness_1.Database.saveDeadline(timer), true);
+            const saved = await harness_1.Database.get(timer.kind, timer.name);
+            strict_1.default.deepEqual({ ...saved }, { ...previous, fireAt: timer.fireAt });
+            const replacement = Object.assign(sample(), { timestamp: timer.timestamp + 1 });
+            await harness_1.Database.set(replacement);
+            strict_1.default.equal(await harness_1.Database.saveDeadline(timer), false);
+            strict_1.default.equal((await harness_1.Database.get(timer.kind, timer.name))?.fireAt, replacement.fireAt);
+            await harness_1.Database.delete(timer.kind, timer.name);
+            strict_1.default.equal(await harness_1.Database.saveDeadline(timer), false);
+            strict_1.default.equal(await harness_1.Database.count(), 0);
+        });
+        (0, node_test_1.it)("deletes a record only if it has the given creation time", async () => {
+            const timer = sample();
+            const { kind, name, timestamp } = timer;
+            await harness_1.Database.set(timer);
+            strict_1.default.equal((await harness_1.Database.delete(kind, name, timestamp - 1)).affected, 0);
+            strict_1.default.equal(await harness_1.Database.count(), 1);
+            strict_1.default.equal((await harness_1.Database.delete(kind, name, timestamp)).affected, 1);
+            strict_1.default.equal(await harness_1.Database.count(), 0);
+            strict_1.default.equal((await harness_1.Database.delete(kind, name, timestamp)).affected, 0);
+        });
         (0, node_test_1.it)("undoes an expired start only if its write is still current", async () => {
             const timer = sample();
             await harness_1.Database.set(timer);
@@ -177,8 +221,15 @@ function persistenceSuite(target) {
                 await harness_1.Database.set(new harness_1.Timer({ kind: harness_1.TimerKind.timeout, name: "reminder", duration: 1000, channelID: "chan-1" }));
                 strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.timeout, "reminder"))?.authorID, null);
             });
+            const documents = () => harness_1.Database["activeStore"].source.getMongoRepository("MongoTimer");
+            (0, node_test_1.it)("saves the next deadline if two processes inserted the timer at the same moment", async () => {
+                const timer = sample();
+                // Migrations create a unique index that a store without them does not have
+                await documents().dropCollectionIndexes();
+                await documents().insertMany([{ ...timer }, { ...timer }]);
+                strict_1.default.equal(await harness_1.Database.saveDeadline(timer), true);
+            });
             (0, node_test_1.it)("leaves documents that are not timers alone", async () => {
-                const documents = () => harness_1.Database["activeStore"].source.getMongoRepository("MongoTimer");
                 await harness_1.Database.set(sample());
                 const name = "Party \ufffd\ufffd\ufffd";
                 await documents().insertMany([{ id: "note" }, { kind: harness_1.TimerKind.timeout, name }]);

@@ -340,6 +340,11 @@ export class Database {
         await this.activeStore.set(timer, insertOnly)
     }
 
+    /** @internal Saves only the next deadline. Returns false if the record is gone or belongs to a newer timer. */
+    public static async saveDeadline(timer: Timer) {
+        return this.activeStore.saveDeadline(timer)
+    }
+
     /** @internal Undoes a start that failed, expired or was refused, without replacing a later update. */
     public static async rollbackStart(timer: Timer, previous: Timer | null) {
         if (previous) return this.activeStore.restoreIfUnchanged?.(timer, previous)
@@ -347,18 +352,21 @@ export class Database {
     }
 
     /**
-     * Deletes a stored timer. Repeats a failed request once, except when SQLite reports a lock.
+     * Deletes a stored timer. Repeats a failed request once after 100 ms, except when SQLite reports a lock.
+     * @param timestamp Creation time that the record must have. Omit to delete any record with this name.
      * @returns The deletion result. After a successful repeat, `affected` is always 1.
      * @throws If SQLite reports a lock or the repeat fails too.
      */
-    public static async delete(kind: TimerKind, name: string) {
-        const remove = () => this.activeStore.delete(kind, name)
+    public static async delete(kind: TimerKind, name: string, timestamp?: number) {
+        const remove = () => this.activeStore.delete(kind, name, timestamp)
         try {
             return await remove()
         } catch (error) {
             // SQLite has already waited for the lock, and a repeat would freeze the bot again
             if ((error as { code?: unknown } | null)?.code === "SQLITE_BUSY") throw error
             Logger.error(error)
+            // The pool can still return the connection that the server has just closed
+            await new Promise((resolve) => setTimeout(resolve, 100))
             await remove()
             // The first request may have deleted the record before it failed
             return { affected: 1 }

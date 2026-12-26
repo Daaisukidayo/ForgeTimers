@@ -43,7 +43,8 @@ export declare class ForgeDBStore extends DataBaseManager implements IForgeDBSto
     getAllOf(kind: TimerKind): Promise<Timer[]>;
     count(kind?: TimerKind): Promise<number>;
     set(timer: Timer, insertOnly?: boolean): Promise<void>;
-    delete(kind: TimerKind, name: string, expected?: Timer): Promise<IDeleteResult>;
+    saveDeadline({ id, timestamp, fireAt }: Timer): Promise<boolean>;
+    delete(kind: TimerKind, name: string, expected?: Timer | number): Promise<IDeleteResult>;
     restoreIfUnchanged(expected: Timer, previous: Timer): Promise<boolean>;
     private changeIfUnchanged;
     flush(): Promise<void>;

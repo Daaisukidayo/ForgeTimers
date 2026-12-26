@@ -44,6 +44,8 @@ export declare class TimersManager {
      * @returns The callback result or false if the timer could not be updated.
      */
     private updateTimer;
+    /** Checks whether the record belongs to a timer that replaced the active one in another manager. */
+    private isReplaced;
     private saveTimerChanges;
     /** Checks for an active timer on any reachable shard. Returns false if routing fails. */
     isRunning(kind: TimerKind, name: string): Promise<boolean>;

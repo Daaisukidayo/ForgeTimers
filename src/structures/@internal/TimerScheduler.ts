@@ -5,6 +5,7 @@ import { Database } from "../Database"
 import { Timer, TimerKind } from "../Timer"
 import type { Runner, IRunOutcome } from "./TimerRunner"
 import { Logger } from "./Logger"
+import { withinDeadline } from "./TimerCoordinator"
 import { TimerEvent, type ITimerEventData } from "../../types"
 import { setLongTimeout } from "../../functions/longTimers"
 import { emitSafely } from "../../functions/emitSafely"
@@ -23,6 +24,12 @@ export class TimerScheduler {
      * `null` if a stored timeout started this chain. Its record is no longer needed, so completion deletes any record.
      */
     private readonly memoryOnly = new WeakMap<Timer, Set<string> | null>()
+
+    /** Timers whose record can be missing or wrong after a failed write. Their next tick saves the whole timer. */
+    private readonly unsaved = new WeakSet<Timer>()
+
+    /** Longest wait in ms for a record that `isStored` reads. */
+    private readonly readTimeout = 5000
 
     private revision = 0
 
@@ -162,12 +169,13 @@ export class TimerScheduler {
                         if (stored && sameTimer(timer, stored)) this.memoryOnly.delete(timer)
                         else if (stored && !this.isExecuting(timer)) throw error
                         else if (stored) this.keepInMemory(timer)
+                        else if (stored === null) this.unsaved.add(timer)
                         Logger.error(error)
                     }
                 }
                 if (replacing || Date.now() >= deadline) {
                     // A failed acknowledgement can still mean the database committed the write
-                    if (previous !== undefined) await Database.rollbackStart(timer, previous).catch(Logger.error)
+                    if (previous !== undefined) await this.undoStart(timer, previous)
                     throw error
                 }
             }
@@ -177,7 +185,7 @@ export class TimerScheduler {
                 try {
                     accepted = await activate()
                 } finally {
-                    if (!accepted) await Database.rollbackStart(timer, previous).catch(Logger.error)
+                    if (!accepted) await this.undoStart(timer, previous)
                 }
                 if (!accepted) return false
             }
@@ -185,6 +193,22 @@ export class TimerScheduler {
             if (run) this.scheduleTimer(timer, run)
             return true
         })
+    }
+
+    /** Makes the active timer save its whole record at the next tick after a change that may have been saved. */
+    public markUnsaved({ kind, name }: Timer) {
+        const active = this.getActive(kind, name)
+        if (active) this.unsaved.add(active)
+    }
+
+    /** Restores the record from before a start. */
+    private async undoStart(timer: Timer, previous: Timer | null) {
+        try {
+            await Database.rollbackStart(timer, previous)
+        } catch (error) {
+            Logger.error(error)
+            this.markUnsaved(timer)
+        }
     }
 
     /** Checks for a schedule that a failed start must keep. A timeout that is already running has none left. */
@@ -209,14 +233,37 @@ export class TimerScheduler {
         }
     }
 
+    /** Whether another manager can run shards of this bot and change its timers in storage. */
+    private get sharded() {
+        return (this.client.shard?.count ?? 1) > 1
+    }
+
+    /** Whether a record with another creation time belongs to a timer that another manager started. */
+    private hasOwnRecord(timer: Timer) {
+        return this.sharded && !this.memoryOnly.has(timer) && !this.unsaved.has(timer)
+    }
+
+    /** Checks that another manager has not deleted or replaced a sharded timer. A failed read counts as stored. */
+    private async isStored(timer: Timer) {
+        if (!this.hasOwnRecord(timer) || !(await this.timers.ready)) return true
+        const read = Database.get(timer.kind, timer.name)
+        const stored = await withinDeadline(read, Date.now() + this.readTimeout).catch(() => undefined)
+        return stored === undefined || stored?.timestamp === timer.timestamp
+    }
+
     /**
      * Skips the tick update if another operation has replaced the timer.
+     * Cancels a sharded timer if another manager has deleted or replaced its record.
      * @param timer Timer to write.
      * @param owns Claim check evaluated when the queued write starts.
      */
     public saveClaimedTimer(timer: Timer, owns: () => boolean) {
         return this.queueWrite(timer.kind, timer.name, async () => {
-            if (!this.memoryOnly.has(timer) && owns() && (await this.timers.ready)) await Database.set(timer)
+            if (this.memoryOnly.has(timer) || !owns() || !(await this.timers.ready)) return
+            if (!this.sharded || this.unsaved.has(timer)) {
+                await Database.set(timer)
+                this.unsaved.delete(timer)
+            } else if (!(await Database.saveDeadline(timer)) && owns()) this.clear(timer.kind, timer.name)
         }).catch(Logger.error)
     }
 
@@ -237,7 +284,9 @@ export class TimerScheduler {
                 const stored = await Database.get(timer.kind, timer.name)
                 if (!stored || !own.has(copyId(stored))) return false
             }
-            return ((await Database.delete(timer.kind, timer.name)).affected ?? 0) > 0
+            // Another manager can replace the record while a timeout runs
+            const created = this.hasOwnRecord(timer) ? timer.timestamp : undefined
+            return ((await Database.delete(timer.kind, timer.name, created)).affected ?? 0) > 0
         } catch (error) {
             Logger.error(error)
             return false
@@ -251,8 +300,10 @@ export class TimerScheduler {
      * @param owns Checks whether the claim is still valid.
      */
     public async runTimeout(timer: Timer, run: Runner, owns: () => boolean) {
-        await this.waitForPendingWrites(timer.kind, timer.name)
+        // Queued because a start on this shard changes the record and restores it only if it fails
+        const stored = await this.queueWrite(timer.kind, timer.name, () => this.isStored(timer))
         if (!owns()) return
+        if (!stored) return void this.clear(timer.kind, timer.name)
         const active = this.activeClaims.get(timer.id)
         if (active) active.executing = true
 

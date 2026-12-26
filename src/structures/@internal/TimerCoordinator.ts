@@ -36,10 +36,15 @@ export async function onLowestShard<T>(
         try {
             return await remote(id)
         } catch (error) {
-            if (!(error instanceof Error) || error.message !== `Shard ${id} could not be found.`) throw error
+            if (!shardMissing(error, id)) throw error
         }
     }
     return local()
+}
+
+/** Checks for a shard that this manager has not created. Another manager can run it. */
+function shardMissing(error: unknown, id: number) {
+    return error instanceof Error && error.message === `Shard ${id} could not be found.`
 }
 
 interface StartRequest {
@@ -400,7 +405,12 @@ export class TimerCoordinator {
             const owner = row.guildID ? ShardClientUtil.shardIdForGuildId(row.guildID, shard.count) : 0
             const routed = { ...request, created: row.timestamp }
             if (shard.ids.includes(owner)) return await this.receiveRequest(routed, deadline)
-            return await this.sendRequest(owner, routed, deadline)
+            return await this.sendRequest(owner, routed, deadline).catch((error) => {
+                // The timer of another manager stops once its record is gone
+                if (request.action === "stop" && shardMissing(error, owner))
+                    return this.receiveRequest(routed, deadline)
+                throw error
+            })
         } catch (error) {
             Logger.error(error)
             return false

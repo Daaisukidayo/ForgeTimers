@@ -195,11 +195,20 @@ class ForgeDBStore extends forge_db_1.DataBaseManager {
         }
         await this.timerRepository.save(row);
     }
+    async saveDeadline({ id, timestamp, fireAt }) {
+        const { affected, raw } = await this.timerRepository.update({ id, timestamp }, { fireAt });
+        if (this.type !== "mongodb")
+            return affected === 1;
+        if (!raw?.acknowledged)
+            throw new Error(`MongoDB did not confirm the update of "${id}".`);
+        // Two processes can insert the same timer because only migrations create a unique index
+        return raw.matchedCount > 0;
+    }
     async delete(kind, name, expected) {
         const id = Timer_1.Timer.idOf(kind, name);
-        if (expected)
+        if (typeof expected === "object")
             return { affected: id === expected.id ? Number(await this.changeIfUnchanged(expected)) : 0 };
-        const result = await this.timerRepository.delete({ id });
+        const result = await this.timerRepository.delete(expected === undefined ? { id } : { id, timestamp: expected });
         return { affected: result.affected ?? 0 };
     }
     async restoreIfUnchanged(expected, previous) {

@@ -29,7 +29,7 @@ npm ci
 | `npm run build` | Builds `dist` without tests, build tools or the metadata generator. Runs before publishing. |
 | `npm run compile` | Rebuilds `dist` with tests and development tools. |
 | `npm run generate` | Regenerates the documentation, metadata and distribution from a compiled `dist`. Part of `docgen` and `commit`, which compile the source first. |
-| `npm run docgen` | Runs `tidy`, recompiles the project and regenerates `docs` and `metadata`. |
+| `npm run docgen` | Runs `tidy`, recompiles the project and regenerates `docs` and `metadata`. Asks whether the source links in `docs` lead to `dev` or `main`. |
 | `npm pack --dry-run` | Lists the contents of the current npm package without publishing it. |
 | `npm run client` | Starts the [interactive test bot](#discord-tests). |
 | `npm run smoke` | Runs four [restart scenarios](#discord-tests) by default. |
@@ -49,7 +49,7 @@ npm ci
 | `src/utils` | Helpers for copying live variables between timer runs. |
 | `src/properties` | Property access for timer queries and event data. |
 | `src/__tests__` | Test suites, shared helpers and the Discord test bot. |
-| `src/@build` and `src/docgen.ts` | Commit tooling and metadata generation. |
+| `src/@build` and `src/docgen.ts` | Commit tooling, documentation and metadata generation. |
 
 ## Adding Native Functions
 
@@ -72,7 +72,7 @@ Extend `persistenceSuite` in [databases.ts](src/__tests__/support/databases.ts) 
 
 ### Compatibility
 
-Keep the public API compatible with **ForgeScript 2.7.0**. Check any new ForgeScript calls against that version. CI compiles against the lockfile and tests the compiled code with 2.7.0 and the latest release.
+Keep the public API compatible with **ForgeScript 2.7.0**. Check any new ForgeScript calls against that version. CI compiles against the lockfile and tests the compiled code with 2.7.0, the latest release and the `dev` branch. A failure on `dev` does not fail the workflow.
 
 ## Testing
 
@@ -169,7 +169,7 @@ The smoke runner disables those interactive commands. Each scenario starts the b
 
 Run `npm version patch --no-git-tag-version` to bump the version without creating a Git commit or tag. Replace `patch` with `minor` or `major` as needed.
 
-**`npm run commit` creates a commit from all changes in the working tree and pushes it.** Review `git status` first, because the script also adds unstaged and untracked files. It formats and compiles the source, asks for the message and the branch, and switches to that branch if needed. Then it generates `dist`, `docs` and `metadata` and updates the changelog. If a step before the commit fails, the script restores the changelog and the staged files and switches back to the previous branch. Formatted and generated files stay changed. Don't edit files while it runs.
+**`npm run commit` creates a commit from all changes in the working tree and pushes it.** Review `git status` first, because the script also adds unstaged and untracked files. It formats and compiles the source, asks for the message and the branch, and switches to that branch if needed. Then it generates `dist`, `docs` and `metadata` and updates the changelog. Source links in `docs` lead to `main` if you commit to `main`, otherwise to `dev`. If a step before the commit fails, the script restores the changelog and the staged files and switches back to the previous branch. Formatted and generated files stay changed. Don't edit files while it runs.
 
 The commit message becomes the changelog entry by default. The `--hide` flag omits the entry. The default push destination is `dev`.
 

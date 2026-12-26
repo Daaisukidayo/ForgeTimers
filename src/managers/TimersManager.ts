@@ -149,9 +149,14 @@ export class TimersManager {
             if (this.scheduler.getMemoryOnly(kind, name)) return false
             const timer = await Database.get(kind, name).catch(Logger.error)
             if (revision !== this.scheduler.revisionId || !timer) return false
-            if ((timer.version ?? 0) > Timer.SCHEMA_VERSION) return false
+            if ((timer.version ?? 0) > Timer.SCHEMA_VERSION || this.isReplaced(timer)) return false
             return change(timer)
         })
+    }
+
+    /** Checks whether the record belongs to a timer that replaced the active one in another manager. */
+    private isReplaced({ kind, name, timestamp }: Timer) {
+        return (this.scheduler.createdAt(kind, name) ?? timestamp) !== timestamp
     }
 
     private async saveTimerChanges(timer: Timer) {
@@ -165,7 +170,9 @@ export class TimersManager {
         } catch (error) {
             Logger.error(error)
             // The write can succeed even if its reply is lost
-            if (!sameTimer(timer, await Database.get(timer.kind, timer.name).catch(() => null))) return false
+            const stored = await Database.get(timer.kind, timer.name).catch(() => undefined)
+            if (stored === undefined) this.scheduler.markUnsaved(timer)
+            if (!stored || !sameTimer(timer, stored)) return false
         }
         if (revision !== this.scheduler.revisionId) return false
         this.clear(timer.kind, timer.name)
@@ -241,7 +248,7 @@ export class TimersManager {
         claim?: string
     ): Promise<IStopResult> {
         // Read first because clearing the timer releases the claim that identifies it
-        const active = this.scheduler.getActive(kind, name)
+        let active = this.scheduler.getActive(kind, name)
         const inMemory = filters ? undefined : this.scheduler.getMemoryOnly(kind, name)
         let cleared = claim === undefined && !filters && this.clear(kind, name)
 
@@ -249,6 +256,7 @@ export class TimersManager {
         const wipeTimedOut = this.coordinator.isWiping && !(await this.coordinator.waitForWipe())
         if (!storageReady || wipeTimedOut) {
             // A start requested earlier may have scheduled the timer meanwhile
+            active = this.scheduler.getActive(kind, name) ?? active
             if (!filters && (claim === undefined || this.scheduler.getClaim(kind, name) === claim))
                 cleared = this.clear(kind, name) || cleared
             this.scheduler.emitTimerCancel(kind, name, cleared, cleared ? active : null)
@@ -269,10 +277,12 @@ export class TimersManager {
             const live = this.scheduler.getMemoryOnly(kind, name) ?? (replaced ? undefined : inMemory)
             const canceled = !filters || !live || matches(live, filters)
             // A pending update may have rescheduled the timer
+            active = this.scheduler.getActive(kind, name) ?? active
             if (canceled) cleared = this.clear(kind, name) || cleared
 
             return {
-                stored: (canceled && live) || current,
+                // A failed read leaves `current` undefined
+                stored: (canceled && live) || (current === undefined && cleared ? active : current),
                 // Preserve the stored timer for the cancellation event even if deletion fails
                 result: await Database.delete(kind, name).catch(Logger.error),
             }
@@ -466,7 +476,7 @@ export class TimersManager {
         const inMemory = this.scheduler.getMemoryOnly(kind, name)
         const timer = await this.getStoredTimer(kind, name)
         if (claim !== undefined && this.scheduler.getClaim(kind, name) !== claim) return false
-        if (!timer || inMemory || this.scheduler.getMemoryOnly(kind, name)) return false
+        if (!timer || inMemory || this.scheduler.getMemoryOnly(kind, name) || this.isReplaced(timer)) return false
 
         const run = this.resolveRunner(timer, "execute")
         if (!run) return false

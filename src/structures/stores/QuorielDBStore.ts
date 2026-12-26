@@ -95,13 +95,29 @@ export class QuorielDBStore implements ITimerStore {
         await this.db.putRecord(QUORIEL_TYPE, key, { ...timer })
     }
 
-    public async delete(kind: TimerKind, name: string, expected?: Timer): Promise<IDeleteResult> {
+    public saveDeadline({ id, timestamp, fireAt }: Timer) {
+        const key = keyOf(id)
+        return this.handle.transaction(() => {
+            const row = this.handle.get(key) as ITimer | undefined
+            if (row?.timestamp !== timestamp) return false
+            this.handle.putSync(key, { ...row, fireAt })
+            return true
+        })
+    }
+
+    public async delete(kind: TimerKind, name: string, expected?: Timer | number): Promise<IDeleteResult> {
         const key = keyOf(Timer.idOf(kind, name))
-        if (expected) {
+        if (typeof expected === "object") {
             return this.handle.transactionSync(() => {
                 const row = this.handle.get(key)
                 if (!row || !sameTimer(expected, Timer.from(row as ITimer))) return { affected: 0 }
                 return { affected: Number(this.handle.removeSync(key)) }
+            })
+        }
+        if (expected !== undefined) {
+            return this.handle.transaction(() => {
+                const row = this.handle.get(key) as ITimer | undefined
+                return { affected: Number(row?.timestamp === expected && this.handle.removeSync(key)) }
             })
         }
         this.handle.resetReadTxn()

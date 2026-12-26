@@ -218,10 +218,19 @@ export class ForgeDBStore extends DataBaseManager implements IForgeDBStore {
         await this.timerRepository.save(row)
     }
 
-    public async delete(kind: TimerKind, name: string, expected?: Timer): Promise<IDeleteResult> {
+    public async saveDeadline({ id, timestamp, fireAt }: Timer) {
+        const { affected, raw } = await this.timerRepository.update({ id, timestamp }, { fireAt })
+        if (this.type !== "mongodb") return affected === 1
+        if (!raw?.acknowledged) throw new Error(`MongoDB did not confirm the update of "${id}".`)
+        // Two processes can insert the same timer because only migrations create a unique index
+        return raw.matchedCount > 0
+    }
+
+    public async delete(kind: TimerKind, name: string, expected?: Timer | number): Promise<IDeleteResult> {
         const id = Timer.idOf(kind, name)
-        if (expected) return { affected: id === expected.id ? Number(await this.changeIfUnchanged(expected)) : 0 }
-        const result = await this.timerRepository.delete({ id })
+        if (typeof expected === "object")
+            return { affected: id === expected.id ? Number(await this.changeIfUnchanged(expected)) : 0 }
+        const result = await this.timerRepository.delete(expected === undefined ? { id } : { id, timestamp: expected })
         return { affected: result.affected ?? 0 }
     }
 

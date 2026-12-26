@@ -41,6 +41,19 @@ function resetsFirstDeletion(t, afterDeleting = false) {
         return result;
     });
 }
+/** Returns the data of each timer that `timerCancel` reports during the task. */
+async function canceledData(task) {
+    const canceled = [];
+    const onCancel = ({ timer }) => void canceled.push(timer?.data);
+    harness.ext.emitter.on(types_1.TimerEvent.timerCancel, onCancel);
+    try {
+        await task();
+    }
+    finally {
+        harness.ext.emitter.off(types_1.TimerEvent.timerCancel, onCancel);
+    }
+    return canceled;
+}
 (0, node_test_1.describe)("a database that never opened", () => {
     (0, node_test_1.it)("runs timers without writing a tick or a spent timeout down", async () => {
         const writes = [];
@@ -59,31 +72,34 @@ function resetsFirstDeletion(t, afterDeleting = false) {
         }
     });
     (0, node_test_1.it)("reports the data of a canceled timer", async () => {
-        const canceled = [];
-        const onCancel = ({ timer }) => void canceled.push(timer?.data);
         const ready = harness.ext.ready;
         harness.ext.ready = Promise.resolve(false);
-        harness.ext.emitter.on(types_1.TimerEvent.timerCancel, onCancel);
         try {
-            await (0, harness_1.run)(harness, "$setTimeout[x;1h;a;;;payload]");
-            strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimer[timeout;a]"), "true");
-            strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimer[timeout;a]"), "false");
+            const canceled = await canceledData(async () => {
+                await (0, harness_1.run)(harness, "$setTimeout[x;1h;a;;;payload]");
+                strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimer[timeout;a]"), "true");
+                strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimer[timeout;a]"), "false");
+            });
+            strict_1.default.deepEqual(canceled, ["payload"]);
         }
         finally {
-            harness.ext.emitter.off(types_1.TimerEvent.timerCancel, onCancel);
             harness.ext.ready = ready;
         }
-        strict_1.default.deepEqual(canceled, ["payload"]);
     });
     (0, node_test_1.it)("cancels a timer requested right before the cancel", async () => {
         const manager = harness.ext.timersManager;
         const ready = harness.ext.ready;
         harness.ext.ready = Promise.resolve(false);
         try {
-            const started = manager.start(timer("a", harness_1.TimerKind.timeout, 60_000), async () => undefined);
-            strict_1.default.deepEqual(await manager.stop(harness_1.TimerKind.timeout, "a"), { cleared: true, forgotten: false });
-            await started;
+            const requested = timer("a", harness_1.TimerKind.timeout, 60_000);
+            requested.data = "payload";
+            const canceled = await canceledData(async () => {
+                const started = manager.start(requested, async () => undefined);
+                strict_1.default.deepEqual(await manager.stop(harness_1.TimerKind.timeout, "a"), { cleared: true, forgotten: false });
+                await started;
+            });
             strict_1.default.equal(manager.isLive(harness_1.TimerKind.timeout, "a"), false);
+            strict_1.default.deepEqual(canceled, ["payload"]);
             await manager.start(timer("a", harness_1.TimerKind.timeout, 60_000), async () => undefined);
             strict_1.default.deepEqual(await manager.stop(harness_1.TimerKind.timeout, "a"), { cleared: true, forgotten: false });
         }
@@ -107,6 +123,30 @@ function resetsFirstDeletion(t, afterDeleting = false) {
     resetsFirstDeletion(t);
     strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimer[timeout;a]"), "true");
     strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "a"), null);
+});
+(0, node_test_1.it)("deletes the record if the pool still returns the closed connection right after the failure", async (t) => {
+    t.mock.method(Logger_1.Logger, "error", () => undefined);
+    await (0, harness_1.run)(harness, "$setTimeout[x;1h;a]");
+    const store = harness_1.Database["activeStore"];
+    const real = store.delete.bind(store);
+    let closed;
+    let dropped = false;
+    t.mock.method(store, "delete", async (...args) => {
+        closed ??= new Promise((resolve) => setTimeout(resolve, 10)).then(() => void (dropped = true));
+        if (!dropped)
+            throw new Error("the server closed the connection");
+        return real(...args);
+    });
+    strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimer[timeout;a]"), "true");
+    await closed;
+    strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "a"), null);
+});
+(0, node_test_1.it)("reports the data of a canceled timer if its record cannot be read", async (t) => {
+    t.mock.method(Logger_1.Logger, "error", () => undefined);
+    await (0, harness_1.run)(harness, "$setTimeout[x;1h;a;;;payload]");
+    breaks("get");
+    const canceled = await canceledData(() => (0, harness_1.run)(harness, "$clearTimer[timeout;a]"));
+    strict_1.default.deepEqual(canceled, ["payload"]);
 });
 (0, node_test_1.it)("reports a dropped timer if the reply to its deletion is lost", async (t) => {
     t.mock.method(Logger_1.Logger, "error", () => undefined);
@@ -235,6 +275,88 @@ for (const [control, duration, live] of [
         emitter.off("timerCancel", cancel);
         emitter.off("timerDrop", drop);
     }
+});
+(0, node_test_1.describe)("a database that fails for a sharded bot", () => {
+    (0, node_test_1.beforeEach)(() => (harness.client.shard = { ids: [0], count: 2 }));
+    (0, node_test_1.afterEach)(() => (harness.client.shard = null));
+    const start = (timer, whileRunning) => harness.ext.timersManager["scheduler"].saveAndScheduleTimer(timer, async () => {
+        await whileRunning?.();
+        return { ran: !!harness_1.marks.push(timer.name) };
+    });
+    (0, node_test_1.it)("runs a timeout it could not write down", async () => {
+        breaks("set");
+        await start(timer("n"));
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("n")), "the timer never ran");
+    });
+    (0, node_test_1.it)("saves an interval it could not write down at a later tick", async () => {
+        breaks("set");
+        await start(timer("n", harness_1.TimerKind.interval));
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.length >= 2), "the interval stopped");
+        (0, harness_1.restoreDatabase)();
+        strict_1.default.ok(await (0, harness_1.waitFor)(async () => !!(await harness_1.Database.get(harness_1.TimerKind.interval, "n"))), "no tick saved the record");
+    });
+    (0, node_test_1.it)("restores the record of an interval if its failed replacement could not be undone", async (t) => {
+        const first = timer("n", harness_1.TimerKind.interval);
+        const second = timer("n", harness_1.TimerKind.interval, 60_000);
+        second.timestamp = first.timestamp + 1;
+        await start(first);
+        losesReplies();
+        const undo = t.mock.method(harness_1.Database, "rollbackStart", async () => {
+            throw new Error("the database went away (rollbackStart)");
+        });
+        await strict_1.default.rejects(start(second));
+        undo.mock.restore();
+        (0, harness_1.restoreDatabase)();
+        const saved = async () => (await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.timestamp === first.timestamp;
+        strict_1.default.ok(await (0, harness_1.waitFor)(saved), "the record of the failed start stayed");
+        strict_1.default.ok(harness.client.intervals.has("n"), "the interval stopped");
+    });
+    (0, node_test_1.it)("restores the record of an interval if a pause was saved but reported a failure", async () => {
+        const manager = harness.ext.timersManager;
+        await start(timer("n", harness_1.TimerKind.interval));
+        (0, harness_1.patchDatabase)("set", (real) => async (row) => {
+            await real(row);
+            breaks("get");
+            throw new Error("the reply was lost");
+        });
+        strict_1.default.equal(await manager["pauseTimer"](harness_1.TimerKind.interval, "n"), false);
+        (0, harness_1.restoreDatabase)();
+        strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.isPaused(), true);
+        const active = async () => (await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.isPaused() === false;
+        strict_1.default.ok(await (0, harness_1.waitFor)(active), "the record stayed paused");
+    });
+    for (const outcome of ["can", "cannot"]) {
+        (0, node_test_1.it)(`keeps a record that another manager saves while a timeout runs if it ${outcome} be read`, async () => {
+            const manager = harness.ext.timersManager;
+            const replacement = timer("n", harness_1.TimerKind.timeout, 60_000);
+            replacement.timestamp += 1000;
+            await start(timer("n"), async () => {
+                await harness_1.Database.set(replacement);
+                if (outcome === "cannot")
+                    breaks("get");
+            });
+            strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("n") && !manager.isLive(harness_1.TimerKind.timeout, "n")));
+            await manager["scheduler"].waitForPendingWrites(harness_1.TimerKind.timeout, "n");
+            (0, harness_1.restoreDatabase)();
+            strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.timeout, "n"))?.timestamp, replacement.timestamp);
+        });
+    }
+    (0, node_test_1.it)("runs a timeout if its record is not read in time", async () => {
+        const scheduler = harness.ext.timersManager["scheduler"];
+        const { readTimeout } = scheduler;
+        Object.assign(scheduler, { readTimeout: 50 });
+        let reply;
+        const pending = new Promise((resolve) => (reply = resolve));
+        try {
+            await start(timer("n"));
+            (0, harness_1.patchDatabase)("get", () => () => pending);
+            strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("n")), "the timer never ran");
+        }
+        finally {
+            reply(null);
+            Object.assign(scheduler, { readTimeout });
+        }
+    });
 });
 (0, node_test_1.describe)("a database that fails after startup", () => {
     (0, node_test_1.it)("keeps running a timer it could not write down", async () => {

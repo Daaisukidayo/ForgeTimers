@@ -76,14 +76,17 @@ export declare class Database {
      * @param insertOnly Reject an existing ID instead of replacing its record.
      */
     static set(timer: Timer, insertOnly?: boolean): Promise<void>;
+    /** @internal Saves only the next deadline. Returns false if the record is gone or belongs to a newer timer. */
+    static saveDeadline(timer: Timer): Promise<boolean>;
     /** @internal Undoes a start that failed, expired or was refused, without replacing a later update. */
     static rollbackStart(timer: Timer, previous: Timer | null): Promise<boolean>;
     /**
-     * Deletes a stored timer. Repeats a failed request once, except when SQLite reports a lock.
+     * Deletes a stored timer. Repeats a failed request once after 100 ms, except when SQLite reports a lock.
+     * @param timestamp Creation time that the record must have. Omit to delete any record with this name.
      * @returns The deletion result. After a successful repeat, `affected` is always 1.
      * @throws If SQLite reports a lock or the repeat fails too.
      */
-    static delete(kind: TimerKind, name: string): Promise<import("./stores").IDeleteResult>;
+    static delete(kind: TimerKind, name: string, timestamp?: number): Promise<import("./stores").IDeleteResult>;
     /**
      * Deletes every stored timer.
      */

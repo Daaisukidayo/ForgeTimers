@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { after, before, beforeEach, describe, it } from "node:test"
 import type { DataSource } from "typeorm"
-import { boot, DATABASE_ENV, Database, SqlDatabase, TestDatabase, Timer, TimerKind } from "./harness"
+import { boot, DATABASE_ENV, Database, SqlDatabase, TestDatabase, Timer, TimerKind, waitFor } from "./harness"
 
 const NINETY_DAYS = 90 * 24 * 60 * 60 * 1000
 
@@ -87,6 +87,54 @@ export function persistenceSuite(target: TestDatabase) {
             } finally {
                 manager.clear(timer.kind, timer.name)
             }
+        })
+
+        it("runs a sharded timer until its record is deleted", async () => {
+            const { client } = harness
+            const manager = harness.ext.timersManager
+            const timer = new Timer({ kind: TimerKind.interval, name: "n", code: "x", duration: 20 })
+            let runs = 0
+            client.shard = { ids: [0], count: 2 }
+            try {
+                await manager["scheduler"].saveAndScheduleTimer(timer, async () => ({ ran: !!++runs }))
+                assert.ok(await waitFor(() => runs > 2), "the timer does not recognize its record")
+                await Database.wipe()
+                assert.ok(await waitFor(() => !manager.isLive(timer.kind, timer.name)), "the timer is still active")
+                assert.equal(await Database.count(), 0)
+            } finally {
+                manager.clear(timer.kind, timer.name)
+                client.shard = null
+            }
+        })
+
+        it("saves the next deadline only if the record still belongs to the timer", async () => {
+            const timer = sample()
+            await Database.set(timer)
+            const previous = await Database.get(timer.kind, timer.name)
+            timer.fireAt += 60_000
+            assert.equal(await Database.saveDeadline(timer), true)
+            const saved = await Database.get(timer.kind, timer.name)
+            assert.deepEqual({ ...saved }, { ...previous, fireAt: timer.fireAt })
+
+            const replacement = Object.assign(sample(), { timestamp: timer.timestamp + 1 })
+            await Database.set(replacement)
+            assert.equal(await Database.saveDeadline(timer), false)
+            assert.equal((await Database.get(timer.kind, timer.name))?.fireAt, replacement.fireAt)
+
+            await Database.delete(timer.kind, timer.name)
+            assert.equal(await Database.saveDeadline(timer), false)
+            assert.equal(await Database.count(), 0)
+        })
+
+        it("deletes a record only if it has the given creation time", async () => {
+            const timer = sample()
+            const { kind, name, timestamp } = timer
+            await Database.set(timer)
+            assert.equal((await Database.delete(kind, name, timestamp - 1)).affected, 0)
+            assert.equal(await Database.count(), 1)
+            assert.equal((await Database.delete(kind, name, timestamp)).affected, 1)
+            assert.equal(await Database.count(), 0)
+            assert.equal((await Database.delete(kind, name, timestamp)).affected, 0)
         })
 
         it("undoes an expired start only if its write is still current", async () => {
@@ -199,11 +247,18 @@ export function persistenceSuite(target: TestDatabase) {
                 assert.equal((await Database.get(TimerKind.timeout, "reminder"))?.authorID, null)
             })
 
+            const documents = () =>
+                (Database["activeStore"] as unknown as { source: DataSource }).source.getMongoRepository("MongoTimer")
+
+            it("saves the next deadline if two processes inserted the timer at the same moment", async () => {
+                const timer = sample()
+                // Migrations create a unique index that a store without them does not have
+                await documents().dropCollectionIndexes()
+                await documents().insertMany([{ ...timer }, { ...timer }])
+                assert.equal(await Database.saveDeadline(timer), true)
+            })
+
             it("leaves documents that are not timers alone", async () => {
-                const documents = () =>
-                    (Database["activeStore"] as unknown as { source: DataSource }).source.getMongoRepository(
-                        "MongoTimer"
-                    )
                 await Database.set(sample())
                 const name = "Party \ufffd\ufffd\ufffd"
                 await documents().insertMany([{ id: "note" }, { kind: TimerKind.timeout, name }])

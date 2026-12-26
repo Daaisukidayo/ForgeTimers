@@ -21,7 +21,7 @@ The lowest shard of a `ShardingManager`, normally shard 0, coordinates its named
 
 ## Controls
 
-Individual controls, such as `$pauseTimer` and `$clearTimer`, locate the active timer across processes. For a stored timer without an active schedule, they use the shard that owns its guild. If it has no guild, they use shard 0 and return `false` if this manager does not run it. These controls take turns with starts of the same kind and name, except for `$executeTimer`.
+Individual controls, such as `$pauseTimer` and `$clearTimer`, locate the active timer across processes. For a stored timer without an active schedule, they use the shard that owns its guild. If it has no guild, they use shard 0. If another manager runs that shard, see [Several Managers](#several-managers). These controls take turns with starts of the same kind and name, except for `$executeTimer`.
 
 A control sent to another shard applies only to the timer that it found. If another control changes this timer before the request arrives, ForgeTimers repeats the request once. If a new timer takes the name in the meantime, it stays unchanged and the control returns `false`.
 
@@ -37,8 +37,19 @@ If a start expires during a write, ForgeTimers attempts to undo that write befor
 
 ## Wiping Timers
 
-The coordinator holds new starts and controls of stored timers without an active schedule until `$wipeTimers` finishes clearing storage. If it has no process, the calling shard attempts the wipe. Other shards that do not respond within 15 seconds are skipped, and their timers may keep running. If the coordinator is running but does not respond, the wipe fails after up to 30 seconds.
+The coordinator holds new starts and controls of stored timers without an active schedule until `$wipeTimers` finishes clearing storage. If it has no process, the calling shard attempts the wipe. Other shards that do not respond within 15 seconds are skipped. Their stored timers stop without running their code when the next run is due. If the coordinator is running but does not respond, the wipe fails after up to 30 seconds.
 
 ## Several Managers
 
-A very large bot can split its shards between several managers, for example on different machines, with the `shardList` option of `ShardingManager`. Even with shared storage, a shard cannot reach timers that run in another manager. Schedule timers without a guild only in the manager that runs shard 0. Otherwise, shard 0 also starts the timer the next time it restarts, and the code runs in both managers.
+A very large bot can split its shards between several managers, for example on different machines, with the `shardList` option of `ShardingManager`. A shard cannot reach timers that run in another manager, but with shared storage it can delete or replace their records. A timer checks its record before each run. If the record is gone or belongs to a new timer, the old timer stops without running its code.
+
+| Function called from another manager | Result |
+|---|---|
+| `$clearTimer`, `$clearTimers`, `$clearTimeout`, `$clearInterval`, `$clearCron` | The record is deleted. The timer stops when its next run is due. |
+| `$wipeTimers` | The same for all timers, but the returned number includes only those of its own manager. |
+| `$setTimeout`, `$setInterval`, `$setCron` with the same name | The new timer replaces the record. The old one stops when its next run is due. |
+| `$pauseTimer`, `$resumeTimer`, `$extendTimer`, `$rescheduleTimer`, `$executeTimer`, `$timerRunning` | Returns `false`. The timer does not change. |
+
+The manager that ran the timer does not emit `timerCancel`. If a timer cannot check its record, it runs anyway.
+
+Schedule timers without a guild only in the manager that runs shard 0. Otherwise, shard 0 also starts the timer the next time it restarts, and the code runs in both managers. Called from the manager with shard 0, `$pauseTimer`, `$resumeTimer`, `$extendTimer`, `$rescheduleTimer` and `$executeTimer` return `true` for such a timer but do not affect the copy that is already running. `$resumeTimer`, `$extendTimer` and `$rescheduleTimer` also start a second copy.

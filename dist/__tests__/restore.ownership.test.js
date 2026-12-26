@@ -705,15 +705,66 @@ let harness;
                 timer.pausedAt = Date.now();
             await (0, harness_1.persist)(timer);
             // Shard 0 of another manager can start the timer between any two reads
-            for (const control of [
-                "$resumeTimer[interval;n]",
-                "$extendTimer[interval;n;1m]",
-                "$clearTimer[interval;n]",
-            ])
+            for (const control of ["$resumeTimer[interval;n]", "$extendTimer[interval;n;1m]"])
                 strict_1.default.equal(await (0, harness_1.run)(harness, control), "false", `${control}, paused: ${paused}`);
             strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.fireAt, timer.fireAt);
         }
     });
+    for (const [control, result] of [
+        ["$clearTimer[interval;n]", "true"],
+        ["$clearInterval[n]", "true"],
+        ["$clearTimers[name;n]", "1"],
+    ]) {
+        (0, node_test_1.it)(`deletes the record of a timer in another manager with ${control}`, async () => {
+            sibling.client.shard.ids = [2];
+            // Both timers belong to shard 0, which another manager runs
+            for (const guildID of ["200000000000000000", undefined]) {
+                await (0, harness_1.persist)(new harness_1.Timer({ kind: harness_1.TimerKind.interval, name: "n", code: "x", duration: 60_000, guildID }));
+                strict_1.default.equal(await (0, harness_1.run)(harness, "$pauseTimer[interval;n]"), "false");
+                strict_1.default.equal(`${await (0, harness_1.run)(harness, control)}`, result, `guild: ${guildID}`);
+                strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.interval, "n"), null);
+            }
+        });
+    }
+    for (const control of [
+        "$pauseTimer[interval;n]",
+        "$extendTimer[interval;n;1m]",
+        "$rescheduleTimer[interval;n;2h]",
+        "$executeTimer[interval;n]",
+    ]) {
+        (0, node_test_1.it)(`does not apply ${control} to the timer that replaced it in another manager`, async () => {
+            await arm(harness_1.TimerKind.interval, 60_000);
+            const code = "$testMark[new]";
+            await (0, harness_1.persist)(new harness_1.Timer({ kind: harness_1.TimerKind.interval, name: "n", code, duration: 60_000, guildID }));
+            const replacement = await harness_1.Database.get(harness_1.TimerKind.interval, "n");
+            strict_1.default.equal(await (0, harness_1.run)(harness, control), "false");
+            strict_1.default.deepEqual(await harness_1.Database.get(harness_1.TimerKind.interval, "n"), replacement);
+            strict_1.default.deepEqual(harness_1.marks, []);
+        });
+    }
+    for (const kind of [harness_1.TimerKind.interval, harness_1.TimerKind.timeout]) {
+        (0, node_test_1.it)(`does not run a stored ${kind} after another manager deletes its record`, async () => {
+            await arm(kind, 50);
+            await harness_1.Database.wipe();
+            strict_1.default.ok(await (0, harness_1.waitFor)(() => !harness.ext.timersManager.isLive(kind, "n")), "the timer is still active");
+            strict_1.default.deepEqual(harness_1.marks, []);
+            strict_1.default.deepEqual(await harness_1.Database.getAll(), []);
+        });
+        (0, node_test_1.it)(`does not run a stored ${kind} after another manager replaces it`, async () => {
+            await arm(kind, 50);
+            await harness_1.Database.set(new harness_1.Timer({ kind, name: "n", code: "new", duration: 60_000 }));
+            strict_1.default.ok(await (0, harness_1.waitFor)(() => !harness.ext.timersManager.isLive(kind, "n")), "the timer is still active");
+            strict_1.default.deepEqual(harness_1.marks, []);
+            strict_1.default.equal((await harness_1.Database.get(kind, "n"))?.code, "new");
+        });
+        (0, node_test_1.it)(`runs a stored ${kind} if the check of its record fails`, async (t) => {
+            await arm(kind, 50);
+            t.mock.method(harness_1.Database, kind === harness_1.TimerKind.timeout ? "get" : "saveDeadline", async () => {
+                throw new Error("Connection lost.");
+            });
+            strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("n")));
+        });
+    }
     (0, node_test_1.it)("starts a timer if the coordinator's reply is lost", { timeout: 5000 }, async () => {
         const restoreTimeout = loseTurnReply();
         try {
