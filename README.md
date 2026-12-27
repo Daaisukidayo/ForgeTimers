@@ -272,4 +272,4 @@ Thanks to [Tape](https://github.com/Tape490) for [ForgeCron](https://github.com/
 
 ## License
 
-ForgeTimers is licensed under [GPL-3.0-only](LICENSE).
+ForgeTimers is licensed under [LGPL-3.0-or-later](LICENSE).

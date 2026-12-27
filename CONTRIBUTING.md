@@ -175,4 +175,4 @@ The commit message becomes the changelog entry by default. The `--hide` flag omi
 
 ## License
 
-Contributions are licensed under [GPL-3.0-only](LICENSE).
+Contributions are licensed under [LGPL-3.0-or-later](LICENSE).

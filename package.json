@@ -44,7 +44,7 @@
     "dbd.js",
     "bdscript"
   ],
-  "license": "GPL-3.0-only",
+  "license": "LGPL-3.0-or-later",
   "type": "commonjs",
   "engines": {
     "node": ">=22.0.0"
