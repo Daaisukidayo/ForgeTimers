@@ -51,11 +51,11 @@ $extendTimer[timeout;reminder;10m]
 ```
 
 - **Pausing.** Paused timers survive restarts unless `persist` is `false`. Timeouts and intervals resume with the remaining delay. A paused cron job keeps its deadline. If it has passed, the job resumes at the next match. Extending or rescheduling a paused timer keeps it paused.
-- **Manual execution.** `$executeTimer` leaves the record and deadline unchanged, does not count as a scheduled tick and emits no timer events. If the code runs on another shard, the function waits up to 15 seconds for it to finish, then returns `false` even if the code is still running.
+- **Manual execution.** `$executeTimer` leaves the record and deadline unchanged, does not count as a scheduled tick and emits no timer events. If code on another shard takes longer than 15 seconds, the function returns `false` while the code keeps running.
 - **Bulk cancellation.** Preview the matching records with `$findTimer` before using the same filters with `$clearTimers`.
 
 > [!WARNING]
-> `$wipeTimers` deletes paused records but counts only active schedules. Anonymous timers keep running. If storage never opened, `$wipeTimers` cancels active named timers in memory only. If a database wipe fails, the function reports an error and stored timers may return on restart.
+> `$wipeTimers` deletes paused records but counts only active schedules. Anonymous timers keep running. If the database never opened, stored timers remain and may return on restart. If a database wipe fails, the function reports an error and stored timers may return on restart.
 
 ## Properties
 

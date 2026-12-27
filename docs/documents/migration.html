@@ -15,7 +15,6 @@
 <ol>
 <li><a href="#conflicts">Conflicts</a></li>
 <li><a href="#failures">Failures</a></li>
-<li><a href="#other-writers">Other Writers</a></li>
 <li><a href="#keeping-the-originals">Keeping the Originals</a></li>
 <li><a href="#going-back">Going Back</a></li>
 <li><a href="#sharding">Sharding</a></li>
@@ -26,20 +25,18 @@
 <p>Migration stops before the first write if the new database holds a different timer with the same kind and name. The log and <code>databaseFail</code> list these timers. Delete them from either database and restart the bot. To delete them from the new database, start the bot once without <code>migrateFrom</code> and use <code>$clearTimer</code>.</p>
 <p>If an older version of ForgeTimers has already completed the migration, remove <code>migrateFrom</code> instead.</p>
 <h2 id="failures" class="tsd-anchor-link">Failures<a href="#failures" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>Migration also stops if another bot changes timers in the old database while they are being moved. Stop other bots that use either database first.</p>
 <p>If a timer cannot be copied or verified, ForgeTimers removes the new copies and leaves the old database unchanged. After a crash, a lost connection or a failed deletion, both databases can hold the same timers. Keep <code>migrateFrom</code> and restart the bot to finish the migration.</p>
 <p><code>databaseFail</code> reports the failure. Stored timers remain inactive and new timers run in memory for that session.</p>
-<h2 id="other-writers" class="tsd-anchor-link">Other Writers<a href="#other-writers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>Stop other bots that use either database. Migration stops if timers in the old database change while they are being moved. It can also stop if another process migrates them at the same time.</p>
 <h2 id="keeping-the-originals" class="tsd-anchor-link">Keeping the Originals<a href="#keeping-the-originals" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>With <code>keepSource: true</code>, the old database keeps its timers and the new one records the copies it received. Unchanged originals are not copied again, even after their copies finish or <code>$wipeTimers</code> deletes those copies. Removing <code>keepSource</code> does not change this. Remove <code>migrateFrom</code> after copying.</p>
-<p>Older versions of ForgeTimers kept no such record. If one of them has already copied your timers, remove <code>migrateFrom</code> before you update. Otherwise, timers that have finished since then are copied and run once more.</p>
+<p>With <code>keepSource: true</code>, the old database keeps its timers and the new one records the copies it received. Unchanged originals are not copied again, even after their copies finish or <code>$wipeTimers</code> deletes those copies. Remove <code>migrateFrom</code> after copying.</p>
 <h2 id="going-back" class="tsd-anchor-link">Going Back<a href="#going-back" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>Swap <code>storage</code> and <code>migrateFrom</code> to return to the previous database. If you used <code>keepSource</code>, that database still holds the originals, which would run again. <a href="#clearing-a-database">Clear it</a> first. Otherwise, migration stops and lists them. Nothing warns you if you change only <code>storage</code> or if an older version of ForgeTimers made the copies.</p>
 <h2 id="sharding" class="tsd-anchor-link">Sharding<a href="#sharding" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>Shard 0 runs the migration. If a <code>ShardingManager</code> does not host shard 0, its lowest shard does. Other processes wait up to 60 seconds for its result and report failures without listing conflicts.</p>
+<p>The lowest shard of a <code>ShardingManager</code>, normally shard 0, runs the migration. Only its log lists the conflicts.</p>
 <p>Use the same storage and migration settings on every shard. If several managers share the databases, let one finish the migration before you start the others.</p>
 <h2 id="missing-source-extension" class="tsd-anchor-link">Missing Source Extension<a href="#missing-source-extension" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>If the destination opens but the source extension is absent from <code>extensions</code>, ForgeTimers logs an error and skips migration. It leaves the source untouched, emits <code>databaseConnect</code> and restores timers from the destination. New timers use the destination. Register both extensions and restart to retry migration.</p>
+<p>If the extension of the old database is missing from <code>extensions</code>, ForgeTimers logs an error, skips migration and uses the new database. The old one stays unchanged. Register both extensions and restart to retry migration.</p>
 <h2 id="clearing-a-database" class="tsd-anchor-link">Clearing a Database<a href="#clearing-a-database" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>To clear a database, stop the bot and delete its timers together with the record of copies. If the record remains, unchanged originals are not copied again.</p>
 <table>
@@ -87,7 +84,6 @@
 <ul>
 <li><a href="#conflicts"><span>Conflicts</span></a></li>
 <li><a href="#failures"><span>Failures</span></a></li>
-<li><a href="#other-writers"><span>Other <wbr/>Writers</span></a></li>
 <li><a href="#keeping-the-originals"><span>Keeping the <wbr/>Originals</span></a></li>
 <li><a href="#going-back"><span>Going <wbr/>Back</span></a></li>
 <li><a href="#sharding"><span>Sharding</span></a></li>

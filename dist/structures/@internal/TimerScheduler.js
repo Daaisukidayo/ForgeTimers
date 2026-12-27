@@ -229,12 +229,15 @@ class TimerScheduler {
         return this.sharded && !this.memoryOnly.has(timer) && !this.unsaved.has(timer);
     }
     /** Checks that another manager has not deleted or replaced a sharded timer. A failed read counts as stored. */
-    async isStored(timer) {
-        if (!this.hasOwnRecord(timer) || !(await this.timers.ready))
-            return true;
-        const read = Database_1.Database.get(timer.kind, timer.name);
-        const stored = await (0, TimerCoordinator_1.withinDeadline)(read, Date.now() + this.readTimeout).catch(() => undefined);
-        return stored === undefined || stored?.timestamp === timer.timestamp;
+    isStored(timer) {
+        // Queued because a start on this shard changes the record and restores it only if it fails
+        return this.queueWrite(timer.kind, timer.name, async () => {
+            if (!this.hasOwnRecord(timer) || !(await this.timers.ready))
+                return true;
+            const read = Database_1.Database.get(timer.kind, timer.name);
+            const stored = await (0, TimerCoordinator_1.withinDeadline)(read, Date.now() + this.readTimeout).catch(() => undefined);
+            return stored === undefined || stored?.timestamp === timer.timestamp;
+        });
     }
     /**
      * Skips the tick update if another operation has replaced the timer.
@@ -255,11 +258,15 @@ class TimerScheduler {
         }).catch(Logger_1.Logger.error);
     }
     /**
-     * Queues deletion of the stored timer when storage is available.
+     * Queues deletion of a timer that is not restored when storage is available.
      * @param timer Timer to delete.
+     * @returns Whether the record was deleted. False if a new timer has taken the name.
      */
     deleteStoredTimer(timer) {
-        return this.queueWrite(timer.kind, timer.name, () => this.deleteRecord(timer));
+        return this.queueWrite(timer.kind, timer.name, async () => {
+            // A start can queue its record right before this deletion
+            return this.canRestoreTimer(timer) && this.deleteRecord(timer);
+        });
     }
     async deleteRecord(timer) {
         try {
@@ -288,8 +295,7 @@ class TimerScheduler {
      * @param owns Checks whether the claim is still valid.
      */
     async runTimeout(timer, run, owns) {
-        // Queued because a start on this shard changes the record and restores it only if it fails
-        const stored = await this.queueWrite(timer.kind, timer.name, () => this.isStored(timer));
+        const stored = await this.isStored(timer);
         if (!owns())
             return;
         if (!stored)

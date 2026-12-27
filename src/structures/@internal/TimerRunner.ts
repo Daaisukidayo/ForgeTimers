@@ -127,7 +127,7 @@ export class TimerRunner {
 
             ctx.runtime.data = ctx.trackErrors(compiled)
 
-            const content = await Interpreter.run(ctx).catch(Logger.error)
+            const content = await Interpreter.run(ctx).catch(ctx.noop)
             if (content !== null) return { ran: true }
 
             // ForgeScript checks the command before it starts the code

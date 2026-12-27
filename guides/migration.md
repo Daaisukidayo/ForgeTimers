@@ -6,12 +6,11 @@ The old database, or source, is the one set in `migrateFrom`. The new database, 
 
 1. [Conflicts](#conflicts)
 2. [Failures](#failures)
-3. [Other Writers](#other-writers)
-4. [Keeping the Originals](#keeping-the-originals)
-5. [Going Back](#going-back)
-6. [Sharding](#sharding)
-7. [Missing Source Extension](#missing-source-extension)
-8. [Clearing a Database](#clearing-a-database)
+3. [Keeping the Originals](#keeping-the-originals)
+4. [Going Back](#going-back)
+5. [Sharding](#sharding)
+6. [Missing Source Extension](#missing-source-extension)
+7. [Clearing a Database](#clearing-a-database)
 
 ## Conflicts
 
@@ -21,19 +20,15 @@ If an older version of ForgeTimers has already completed the migration, remove `
 
 ## Failures
 
+Migration also stops if another bot changes timers in the old database while they are being moved. Stop other bots that use either database first.
+
 If a timer cannot be copied or verified, ForgeTimers removes the new copies and leaves the old database unchanged. After a crash, a lost connection or a failed deletion, both databases can hold the same timers. Keep `migrateFrom` and restart the bot to finish the migration.
 
 `databaseFail` reports the failure. Stored timers remain inactive and new timers run in memory for that session.
 
-## Other Writers
-
-Stop other bots that use either database. Migration stops if timers in the old database change while they are being moved. It can also stop if another process migrates them at the same time.
-
 ## Keeping the Originals
 
-With `keepSource: true`, the old database keeps its timers and the new one records the copies it received. Unchanged originals are not copied again, even after their copies finish or `$wipeTimers` deletes those copies. Removing `keepSource` does not change this. Remove `migrateFrom` after copying.
-
-Older versions of ForgeTimers kept no such record. If one of them has already copied your timers, remove `migrateFrom` before you update. Otherwise, timers that have finished since then are copied and run once more.
+With `keepSource: true`, the old database keeps its timers and the new one records the copies it received. Unchanged originals are not copied again, even after their copies finish or `$wipeTimers` deletes those copies. Remove `migrateFrom` after copying.
 
 ## Going Back
 
@@ -41,13 +36,13 @@ Swap `storage` and `migrateFrom` to return to the previous database. If you used
 
 ## Sharding
 
-Shard 0 runs the migration. If a `ShardingManager` does not host shard 0, its lowest shard does. Other processes wait up to 60 seconds for its result and report failures without listing conflicts.
+The lowest shard of a `ShardingManager`, normally shard 0, runs the migration. Only its log lists the conflicts.
 
 Use the same storage and migration settings on every shard. If several managers share the databases, let one finish the migration before you start the others.
 
 ## Missing Source Extension
 
-If the destination opens but the source extension is absent from `extensions`, ForgeTimers logs an error and skips migration. It leaves the source untouched, emits `databaseConnect` and restores timers from the destination. New timers use the destination. Register both extensions and restart to retry migration.
+If the extension of the old database is missing from `extensions`, ForgeTimers logs an error, skips migration and uses the new database. The old one stays unchanged. Register both extensions and restart to retry migration.
 
 ## Clearing a Database
 

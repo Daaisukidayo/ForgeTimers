@@ -8,6 +8,7 @@ import {
     ITestClient,
     marked,
     marks,
+    patchDatabase,
     persist,
     run,
     TestHarness,
@@ -868,6 +869,146 @@ describe("wiping timers armed in another process", () => {
             assert.deepEqual(marks, [])
         })
     }
+
+    it("does not delete a timer that replaces the filtered one in another manager", async () => {
+        sibling.client.shard.ids = [2]
+        const old = new Timer({ kind: TimerKind.interval, name: "n", code: "old", duration: 60_000 })
+        const replacement = new Timer({ kind: TimerKind.interval, name: "n", code: "new", duration: 60_000 })
+        replacement.timestamp = old.timestamp + 1000
+        await persist(old)
+        patchDatabase("delete", (real) => async (...args) => {
+            await Database.set(replacement)
+            return real(...args)
+        })
+
+        assert.equal(`${await run(harness, "$clearTimers[code;old]")}`, "0")
+        assert.equal((await Database.get(TimerKind.interval, "n"))?.code, "new")
+    })
+
+    const saveOverdueInterval = async (code = "$testMark[n]") => {
+        harness.ext.options.intervalConfig = { restoredTicksLimit: 3 }
+        const timer = new Timer({
+            kind: TimerKind.interval,
+            name: "n",
+            code,
+            duration: 60_000,
+            guildID,
+        })
+        timer.timestamp -= 600_000
+        await persist(timer, Date.now() - 300_000)
+    }
+
+    for (const action of ["deletes", "replaces"]) {
+        it(`does not replay missed runs if another manager ${action} the timer during the startup scan`, async () => {
+            await saveOverdueInterval()
+            await saveTimeout("later", 60_000)
+            const restored: string[] = []
+            const onRestore = ({ timer }: { timer?: Timer }) => void restored.push(timer!.name)
+            harness.ext.emitter.on(TimerEvent.timerRestore, onRestore)
+            const replacement = new Timer({ kind: TimerKind.interval, name: "n", code: "new", duration: 60_000 })
+            // Databases can return the records in any order
+            patchDatabase("getAll", (real) => async () => (await real()).sort((a, b) => (a.name < b.name ? 1 : -1)))
+            patchDatabase("get", (real) => async (kind, name) => {
+                // The scan reads "later" after it has queued the missed runs of "n"
+                if (name === "later" && action === "deletes") await Database.delete(TimerKind.interval, "n")
+                else if (name === "later") await Database.set(replacement)
+                return real(kind, name)
+            })
+            try {
+                await harness.ready()
+            } finally {
+                harness.ext.emitter.off(TimerEvent.timerRestore, onRestore)
+            }
+
+            assert.deepEqual(restored, ["n", "later"])
+            assert.deepEqual(marks, [])
+            assert.equal(harness.ext.timersManager.isLive(TimerKind.interval, "n"), false)
+            const stored = await Database.get(TimerKind.interval, "n")
+            assert.equal(stored?.fireAt, action === "deletes" ? undefined : replacement.fireAt)
+        })
+    }
+
+    it("stops replaying missed runs after another manager deletes the timer", async () => {
+        await saveOverdueInterval()
+        let deletion: Promise<unknown> | undefined
+        const onFire = () => void (deletion ??= Database.delete(TimerKind.interval, "n"))
+        harness.ext.emitter.on(TimerEvent.timerFire, onFire)
+        patchDatabase("get", (real) => async (kind, name) => {
+            await deletion
+            return real(kind, name)
+        })
+        try {
+            await harness.ready()
+        } finally {
+            harness.ext.emitter.off(TimerEvent.timerFire, onFire)
+        }
+
+        assert.deepEqual(marks, ["n"])
+        assert.equal(harness.ext.timersManager.isLive(TimerKind.interval, "n"), false)
+    })
+
+    it("finishes restoring while the deletion of a replayed timer hangs", { timeout: 5000 }, async () => {
+        harness.client.shard = null
+        await saveOverdueInterval("$testMark[n]$wait[100]")
+        let release!: () => void
+        const held = new Promise<void>((resolve) => (release = resolve))
+        patchDatabase("delete", (real) => async (...args) => {
+            await held
+            return real(...args)
+        })
+        const restored = harness.ready().then(() => "restored")
+        assert.ok(await marked("n"))
+        const stopped = harness.ext.timersManager.stop(TimerKind.interval, "n")
+        try {
+            const waited = new Promise((resolve) => setTimeout(resolve, 500, "still waiting"))
+            assert.equal(await Promise.race([restored, waited]), "restored")
+        } finally {
+            release()
+            await Promise.all([restored, stopped])
+        }
+        assert.deepEqual(marks, ["n"])
+    })
+
+    it("keeps a replacement that is still being saved when a replayed run ends", { timeout: 5000 }, async () => {
+        await saveOverdueInterval("$testMark[n]$wait[50]")
+        const restored = harness.ready()
+        assert.ok(await marked("n"))
+        patchDatabase("set", (real) => async (timer) => {
+            await new Promise((resolve) => setTimeout(resolve, 300))
+            return real(timer)
+        })
+        await Promise.all([run(harness, "$setInterval[new;1h;n]"), restored])
+
+        assert.deepEqual(marks, ["n"])
+        assert.equal((await Database.get(TimerKind.interval, "n"))?.code, "new")
+        assert.ok(harness.client.intervals.has("n"))
+    })
+
+    it("does not schedule a deleted timer after a replay if storage fails next", async (t) => {
+        await saveOverdueInterval()
+        const onRestore = () => patchDatabase("get", () => async () => null)
+        harness.ext.emitter.once(TimerEvent.timerRestore, onRestore)
+        t.mock.method(Database, "saveDeadline", async () => {
+            throw new Error("Connection lost.")
+        })
+        await harness.ready()
+
+        assert.deepEqual(marks, [])
+        assert.equal(harness.ext.timersManager.isLive(TimerKind.interval, "n"), false)
+    })
+
+    it("replays missed runs if the check of the record fails", async () => {
+        await saveOverdueInterval()
+        const onRestore = () =>
+            patchDatabase("get", () => async () => {
+                throw new Error("Connection lost.")
+            })
+        harness.ext.emitter.once(TimerEvent.timerRestore, onRestore)
+        await harness.ready()
+
+        assert.deepEqual(marks, ["n", "n", "n"])
+        assert.ok(harness.client.intervals.has("n"))
+    })
 
     for (const kind of [TimerKind.interval, TimerKind.timeout] as const) {
         it(`does not run a stored ${kind} after another manager deletes its record`, async () => {

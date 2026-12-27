@@ -69,7 +69,7 @@ export declare class TimerScheduler {
     /** Whether a record with another creation time belongs to a timer that another manager started. */
     private hasOwnRecord;
     /** Checks that another manager has not deleted or replaced a sharded timer. A failed read counts as stored. */
-    private isStored;
+    isStored(timer: Timer): Promise<boolean>;
     /**
      * Skips the tick update if another operation has replaced the timer.
      * Cancels a sharded timer if another manager has deleted or replaced its record.
@@ -78,8 +78,9 @@ export declare class TimerScheduler {
      */
     saveClaimedTimer(timer: Timer, owns: () => boolean): Promise<void>;
     /**
-     * Queues deletion of the stored timer when storage is available.
+     * Queues deletion of a timer that is not restored when storage is available.
      * @param timer Timer to delete.
+     * @returns Whether the record was deleted. False if a new timer has taken the name.
      */
     deleteStoredTimer(timer: Timer): Promise<boolean>;
     private deleteRecord;

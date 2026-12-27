@@ -742,6 +742,136 @@ let harness;
             strict_1.default.deepEqual(harness_1.marks, []);
         });
     }
+    (0, node_test_1.it)("does not delete a timer that replaces the filtered one in another manager", async () => {
+        sibling.client.shard.ids = [2];
+        const old = new harness_1.Timer({ kind: harness_1.TimerKind.interval, name: "n", code: "old", duration: 60_000 });
+        const replacement = new harness_1.Timer({ kind: harness_1.TimerKind.interval, name: "n", code: "new", duration: 60_000 });
+        replacement.timestamp = old.timestamp + 1000;
+        await (0, harness_1.persist)(old);
+        (0, harness_1.patchDatabase)("delete", (real) => async (...args) => {
+            await harness_1.Database.set(replacement);
+            return real(...args);
+        });
+        strict_1.default.equal(`${await (0, harness_1.run)(harness, "$clearTimers[code;old]")}`, "0");
+        strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.code, "new");
+    });
+    const saveOverdueInterval = async (code = "$testMark[n]") => {
+        harness.ext.options.intervalConfig = { restoredTicksLimit: 3 };
+        const timer = new harness_1.Timer({
+            kind: harness_1.TimerKind.interval,
+            name: "n",
+            code,
+            duration: 60_000,
+            guildID,
+        });
+        timer.timestamp -= 600_000;
+        await (0, harness_1.persist)(timer, Date.now() - 300_000);
+    };
+    for (const action of ["deletes", "replaces"]) {
+        (0, node_test_1.it)(`does not replay missed runs if another manager ${action} the timer during the startup scan`, async () => {
+            await saveOverdueInterval();
+            await saveTimeout("later", 60_000);
+            const restored = [];
+            const onRestore = ({ timer }) => void restored.push(timer.name);
+            harness.ext.emitter.on(__1.TimerEvent.timerRestore, onRestore);
+            const replacement = new harness_1.Timer({ kind: harness_1.TimerKind.interval, name: "n", code: "new", duration: 60_000 });
+            // Databases can return the records in any order
+            (0, harness_1.patchDatabase)("getAll", (real) => async () => (await real()).sort((a, b) => (a.name < b.name ? 1 : -1)));
+            (0, harness_1.patchDatabase)("get", (real) => async (kind, name) => {
+                // The scan reads "later" after it has queued the missed runs of "n"
+                if (name === "later" && action === "deletes")
+                    await harness_1.Database.delete(harness_1.TimerKind.interval, "n");
+                else if (name === "later")
+                    await harness_1.Database.set(replacement);
+                return real(kind, name);
+            });
+            try {
+                await harness.ready();
+            }
+            finally {
+                harness.ext.emitter.off(__1.TimerEvent.timerRestore, onRestore);
+            }
+            strict_1.default.deepEqual(restored, ["n", "later"]);
+            strict_1.default.deepEqual(harness_1.marks, []);
+            strict_1.default.equal(harness.ext.timersManager.isLive(harness_1.TimerKind.interval, "n"), false);
+            const stored = await harness_1.Database.get(harness_1.TimerKind.interval, "n");
+            strict_1.default.equal(stored?.fireAt, action === "deletes" ? undefined : replacement.fireAt);
+        });
+    }
+    (0, node_test_1.it)("stops replaying missed runs after another manager deletes the timer", async () => {
+        await saveOverdueInterval();
+        let deletion;
+        const onFire = () => void (deletion ??= harness_1.Database.delete(harness_1.TimerKind.interval, "n"));
+        harness.ext.emitter.on(__1.TimerEvent.timerFire, onFire);
+        (0, harness_1.patchDatabase)("get", (real) => async (kind, name) => {
+            await deletion;
+            return real(kind, name);
+        });
+        try {
+            await harness.ready();
+        }
+        finally {
+            harness.ext.emitter.off(__1.TimerEvent.timerFire, onFire);
+        }
+        strict_1.default.deepEqual(harness_1.marks, ["n"]);
+        strict_1.default.equal(harness.ext.timersManager.isLive(harness_1.TimerKind.interval, "n"), false);
+    });
+    (0, node_test_1.it)("finishes restoring while the deletion of a replayed timer hangs", { timeout: 5000 }, async () => {
+        harness.client.shard = null;
+        await saveOverdueInterval("$testMark[n]$wait[100]");
+        let release;
+        const held = new Promise((resolve) => (release = resolve));
+        (0, harness_1.patchDatabase)("delete", (real) => async (...args) => {
+            await held;
+            return real(...args);
+        });
+        const restored = harness.ready().then(() => "restored");
+        strict_1.default.ok(await (0, harness_1.marked)("n"));
+        const stopped = harness.ext.timersManager.stop(harness_1.TimerKind.interval, "n");
+        try {
+            const waited = new Promise((resolve) => setTimeout(resolve, 500, "still waiting"));
+            strict_1.default.equal(await Promise.race([restored, waited]), "restored");
+        }
+        finally {
+            release();
+            await Promise.all([restored, stopped]);
+        }
+        strict_1.default.deepEqual(harness_1.marks, ["n"]);
+    });
+    (0, node_test_1.it)("keeps a replacement that is still being saved when a replayed run ends", { timeout: 5000 }, async () => {
+        await saveOverdueInterval("$testMark[n]$wait[50]");
+        const restored = harness.ready();
+        strict_1.default.ok(await (0, harness_1.marked)("n"));
+        (0, harness_1.patchDatabase)("set", (real) => async (timer) => {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            return real(timer);
+        });
+        await Promise.all([(0, harness_1.run)(harness, "$setInterval[new;1h;n]"), restored]);
+        strict_1.default.deepEqual(harness_1.marks, ["n"]);
+        strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.code, "new");
+        strict_1.default.ok(harness.client.intervals.has("n"));
+    });
+    (0, node_test_1.it)("does not schedule a deleted timer after a replay if storage fails next", async (t) => {
+        await saveOverdueInterval();
+        const onRestore = () => (0, harness_1.patchDatabase)("get", () => async () => null);
+        harness.ext.emitter.once(__1.TimerEvent.timerRestore, onRestore);
+        t.mock.method(harness_1.Database, "saveDeadline", async () => {
+            throw new Error("Connection lost.");
+        });
+        await harness.ready();
+        strict_1.default.deepEqual(harness_1.marks, []);
+        strict_1.default.equal(harness.ext.timersManager.isLive(harness_1.TimerKind.interval, "n"), false);
+    });
+    (0, node_test_1.it)("replays missed runs if the check of the record fails", async () => {
+        await saveOverdueInterval();
+        const onRestore = () => (0, harness_1.patchDatabase)("get", () => async () => {
+            throw new Error("Connection lost.");
+        });
+        harness.ext.emitter.once(__1.TimerEvent.timerRestore, onRestore);
+        await harness.ready();
+        strict_1.default.deepEqual(harness_1.marks, ["n", "n", "n"]);
+        strict_1.default.ok(harness.client.intervals.has("n"));
+    });
     for (const kind of [harness_1.TimerKind.interval, harness_1.TimerKind.timeout]) {
         (0, node_test_1.it)(`does not run a stored ${kind} after another manager deletes its record`, async () => {
             await arm(kind, 50);

@@ -60,7 +60,8 @@ export declare class TimerRestorer {
     /** Schedules the next run while the claim holds, even if saving it fails. */
     private saveAndSchedule;
     /**
-     * Replays missed ticks up to the limit or until the target becomes unavailable or the claim expires.
+     * Replays missed ticks up to the limit or until the target becomes unavailable, the claim expires
+     * or another manager deletes or replaces the record.
      * @param timer Interval or cron being restored.
      * @param missed Ticks missed while down.
      * @param limit Replay limit after applying per-timer overrides.

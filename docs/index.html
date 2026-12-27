@@ -65,19 +65,16 @@
 <thead>
 <tr>
 <th>Release</th>
-<th>npm</th>
-<th>GitHub</th>
+<th>Command</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Stable</td>
 <td><code>npm i forge.timers</code></td>
-<td><code>npm i github:Daaisukidayo/ForgeTimers#main</code></td>
 </tr>
 <tr>
 <td>Development</td>
-<td><code>npm i forge.timers@dev</code></td>
 <td><code>npm i github:Daaisukidayo/ForgeTimers#dev</code></td>
 </tr>
 </tbody>
@@ -122,7 +119,7 @@
 </tbody>
 </table>
 <p>Each interval tick starts with a fresh copy of the captured variables. A counter initialized to zero before scheduling and incremented with <code>$let</code> inside the interval reads <code>1</code> on every tick. Store the counter in a database to carry it across ticks.</p>
-<p>Delays can span months. Fractional milliseconds are truncated toward zero, so <code>20.5</code> becomes <code>20</code>. Durations and deadlines must fit within JavaScript's safe integer range in milliseconds.</p>
+<p>Delays can span months.</p>
 <h3 id="cron-jobs" class="tsd-anchor-link">Cron Jobs<a href="#cron-jobs" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>Use a cron job for a fixed local time. A 24-hour interval can shift by an hour at a daylight saving transition. This cron job runs at 09:00 every weekday in Kyiv.</p>
 <pre><code class="js"><span class="hl-5">$setCron</span><span class="hl-1">[</span><span class="hl-5">$sendMessage</span><span class="hl-1">[</span><span class="hl-5">$channelID</span><span class="hl-1">;</span><span class="hl-5">Standup</span><span class="hl-1">];</span><span class="hl-6">0</span><span class="hl-1"> </span><span class="hl-6">9</span><span class="hl-1"> * * </span><span class="hl-6">1</span><span class="hl-1">-</span><span class="hl-6">5</span><span class="hl-1">;</span><span class="hl-5">standup</span><span class="hl-1">;</span><span class="hl-5">Europe</span><span class="hl-1">/</span><span class="hl-5">Kyiv</span><span class="hl-1">]</span><br/><span class="hl-5">$cronNext</span><span class="hl-1">[</span><span class="hl-6">0</span><span class="hl-1"> </span><span class="hl-6">9</span><span class="hl-1"> * * </span><span class="hl-6">1</span><span class="hl-1">-</span><span class="hl-6">5</span><span class="hl-1">;</span><span class="hl-6">3</span><span class="hl-1">;</span><span class="hl-5">Europe</span><span class="hl-1">/</span><span class="hl-5">Kyiv</span><span class="hl-1">]</span>
@@ -252,11 +249,10 @@ Leave <code>pruneUnknownGuilds</code> disabled when sharding. A guild may belong
 <div class="tsd-alert tsd-alert-warning"><div class="tsd-alert-title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="assets/icons.svg#icon-alertWarning"></use></svg><span>Warning</span></div><p>
 A one-minute interval can replay 1,440 missed runs after a day offline. Use a finite <code>restoredTicksLimit</code> to cap the number of runs and <code>maxOverdue</code> to skip an expired backlog.</p>
 </div>
-<p>ForgeTimers compiles stored code at startup and fetches the channel on the first run.</p>
+<p>When a restored timer is due, Discord data or command restrictions can affect it.</p>
 <ul>
-<li>A temporary channel error leaves a timeout in storage for the next restart. Intervals and cron jobs retry on the next tick. The same applies while <code>guildOnly</code>, <code>allowBots</code> or <code>restrictions</code> block the command.</li>
-<li>If the original message is unavailable, the channel becomes the target. Without a channel, the guild becomes the target.</li>
-<li>Missing user or member information does not prevent execution. After a temporary error, intervals and cron jobs request it again on the next tick.</li>
+<li>If Discord temporarily fails to return the channel, a restored timeout waits for the next restart. Intervals and cron jobs retry on the next tick. The same applies while <code>guildOnly</code>, <code>allowBots</code> or <code>restrictions</code> block the command.</li>
+<li>A restored timer still runs if its original message, user or channel no longer exists.</li>
 </ul>
 <h3 id="per-timer-options" class="tsd-anchor-link">Per-Timer Options<a href="#per-timer-options" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>Optional arguments are marked with <code>?</code>. Leave an option blank to inherit its default for that timer kind.</p>
@@ -269,7 +265,6 @@ $setCron[code;expression;name;timezone?;persist?;maxOverdue?;restoredTicksLimit?
 <pre><code class="js"><span class="hl-5">$setInterval</span><span class="hl-1">[</span><span class="hl-5">$sendMessage</span><span class="hl-1">[</span><span class="hl-5">$channelID</span><span class="hl-1">;</span><span class="hl-5">Check</span><span class="hl-1">-</span><span class="hl-3">in</span><span class="hl-1">];1</span><span class="hl-5">m</span><span class="hl-1">;</span><span class="hl-5">example</span><span class="hl-1">;;;</span><span class="hl-3">Infinity</span><span class="hl-1">]</span>
 </code><button type="button">Copy</button></pre>
 
-<p>Negative values for <code>maxOverdue</code> or <code>restoredTicksLimit</code> prevent scheduling when passed as arguments. In the extension configuration, they trigger a warning. A negative <code>maxOverdue</code> imposes no limit and a negative <code>restoredTicksLimit</code> disables replay.</p>
 <p>Use <code>data</code> to save text with a timer. Read it with <code>$timerData[data]</code> inside the timer or <code>$getTimer[timeout;reminder;data]</code> from another command. Search by value with <code>$findTimer[data;Take out the trash]</code>.</p>
 <pre><code class="js"><span class="hl-5">$setTimeout</span><span class="hl-1">[</span><span class="hl-5">$sendMessage</span><span class="hl-1">[</span><span class="hl-5">$channelID</span><span class="hl-1">;</span><span class="hl-5">$timerData</span><span class="hl-1">[</span><span class="hl-5">data</span><span class="hl-1">]];1</span><span class="hl-5">h</span><span class="hl-1">;</span><span class="hl-5">reminder</span><span class="hl-1">;;;</span><span class="hl-5">Take</span><span class="hl-1"> </span><span class="hl-5">out</span><span class="hl-1"> </span><span class="hl-5">the</span><span class="hl-1"> </span><span class="hl-5">trash</span><span class="hl-1">]</span>
 </code><button type="button">Copy</button></pre>
@@ -296,8 +291,13 @@ $setCron[code;expression;name;timezone?;persist?;maxOverdue?;restoredTicksLimit?
 </tr>
 </tbody>
 </table>
-<p>QuorielDB registers the record type at startup without modifying <code>config.json</code>. You can read a timer directly with <code>$getRecord[timers;timeout:reminder]</code>.</p>
-<p>If the store fails to open, new timers run in memory for that session. If stored timers cannot be read at startup, ForgeTimers retries for about 20 seconds, then leaves them inactive until the next restart. New timers are still saved. A failed write preserves an existing local schedule. If a new timer cannot be written and its record cannot be read, it runs in memory and logs a warning. You can clear or replace this timer, but other controls return <code>false</code>. Its ticks and completion leave the record of another timer untouched, so that timer may return after a restart. If cancellation succeeds but deleting the record fails, the timer can return after a restart.</p>
+<p>If the database is unavailable, timers behave as follows.</p>
+<ul>
+<li>If the database fails to open, new timers run in memory for that session.</li>
+<li>If stored timers cannot be read at startup, ForgeTimers retries for about 20 seconds, then leaves them inactive until the next restart. New timers are still saved.</li>
+<li>If a new timer cannot be saved, it still runs, but functions such as <code>$pauseTimer</code> can return <code>false</code> for it.</li>
+<li>If a canceled timer cannot be deleted, it can return after a restart.</li>
+</ul>
 <h3 id="migration" class="tsd-anchor-link">Migration<a href="#migration" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>Changing <code>storage</code> alone leaves existing timers in the old database. To move timers from ForgeDB to QuorielDB, register both database extensions and use the following configuration for one startup.</p>
 <pre><code class="js"><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-4">timers</span><span class="hl-1"> = </span><span class="hl-3">new</span><span class="hl-1"> </span><span class="hl-0">ForgeTimers</span><span class="hl-1">({</span><br/><span class="hl-1">    </span><span class="hl-5">storage:</span><span class="hl-1"> </span><span class="hl-2">&quot;quorieldb&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">    </span><span class="hl-5">migrateFrom:</span><span class="hl-1"> </span><span class="hl-2">&quot;forgedb&quot;</span><br/><span class="hl-1">})</span>
@@ -316,7 +316,7 @@ Stop other bots that use either database before migrating. If migration stops or
 <p>The <a href="documents/events.html">events guide</a> explains how to add commands for events and lists every event with its data.</p>
 <h2 id="sharding" class="tsd-anchor-link">Sharding<a href="#sharding" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>To run multiple shards in one process, add <code>shards: &quot;auto&quot;</code> to the <code>ForgeClient</code> options.</p>
-<p>With <code>ShardingManager</code>, use the same ForgeTimers build and shared storage across all processes. Restart all shards together when upgrading because the messages used to replace timers have changed.</p>
+<p>With <code>ShardingManager</code>, use the same ForgeTimers build and shared storage across all processes. Restart all shards together when you update ForgeTimers.</p>
 <p>Each shard process runs <code>clientReady</code>. Schedule a shared named timer only on shard 0 to avoid duplicate registrations. Use an anonymous timer for independent work on each shard.</p>
 <pre><code class="js"><span class="hl-5">$onlyIf</span><span class="hl-1">[</span><span class="hl-5">$shardID</span><span class="hl-1">==</span><span class="hl-6">0</span><span class="hl-1">]</span><br/><span class="hl-5">$setInterval</span><span class="hl-1">[</span><span class="hl-5">$logger</span><span class="hl-1">[</span><span class="hl-5">Info</span><span class="hl-1">;</span><span class="hl-5">Hourly</span><span class="hl-1"> </span><span class="hl-5">check</span><span class="hl-1">];1</span><span class="hl-5">h</span><span class="hl-1">;</span><span class="hl-5">hourly</span><span class="hl-1">]</span>
 </code><button type="button">Copy</button></pre>

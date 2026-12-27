@@ -55,10 +55,10 @@ npm i forge.timers @quoriel/db
 
 If you already use a supported database extension, install only `forge.timers`.
 
-| Release | npm | GitHub |
-|---|---|---|
-| Stable | `npm i forge.timers` | `npm i github:Daaisukidayo/ForgeTimers#main` |
-| Development | `npm i forge.timers@dev` | `npm i github:Daaisukidayo/ForgeTimers#dev` |
+| Release | Command |
+|---|---|
+| Stable | `npm i forge.timers` |
+| Development | `npm i github:Daaisukidayo/ForgeTimers#dev` |
 
 Development builds may include breaking changes.
 
@@ -126,7 +126,7 @@ Only **named timers** survive a restart. An unnamed timeout or interval runs in 
 
 Each interval tick starts with a fresh copy of the captured variables. A counter initialized to zero before scheduling and incremented with `$let` inside the interval reads `1` on every tick. Store the counter in a database to carry it across ticks.
 
-Delays can span months. Fractional milliseconds are truncated toward zero, so `20.5` becomes `20`. Durations and deadlines must fit within JavaScript's safe integer range in milliseconds.
+Delays can span months.
 
 ### Cron Jobs
 
@@ -178,11 +178,10 @@ A timer due next week is unaffected by a week of downtime. If a timer exceeds `m
 > [!WARNING]
 > A one-minute interval can replay 1,440 missed runs after a day offline. Use a finite `restoredTicksLimit` to cap the number of runs and `maxOverdue` to skip an expired backlog.
 
-ForgeTimers compiles stored code at startup and fetches the channel on the first run.
+When a restored timer is due, Discord data or command restrictions can affect it.
 
-- A temporary channel error leaves a timeout in storage for the next restart. Intervals and cron jobs retry on the next tick. The same applies while `guildOnly`, `allowBots` or `restrictions` block the command.
-- If the original message is unavailable, the channel becomes the target. Without a channel, the guild becomes the target.
-- Missing user or member information does not prevent execution. After a temporary error, intervals and cron jobs request it again on the next tick.
+- If Discord temporarily fails to return the channel, a restored timeout waits for the next restart. Intervals and cron jobs retry on the next tick. The same applies while `guildOnly`, `allowBots` or `restrictions` block the command.
+- A restored timer still runs if its original message, user or channel no longer exists.
 
 ### Per-Timer Options
 
@@ -200,8 +199,6 @@ This interval inherits `persist` and `maxOverdue` and replays all eligible misse
 $setInterval[$sendMessage[$channelID;Check-in];1m;example;;;Infinity]
 ```
 
-Negative values for `maxOverdue` or `restoredTicksLimit` prevent scheduling when passed as arguments. In the extension configuration, they trigger a warning. A negative `maxOverdue` imposes no limit and a negative `restoredTicksLimit` disables replay.
-
 Use `data` to save text with a timer. Read it with `$timerData[data]` inside the timer or `$getTimer[timeout;reminder;data]` from another command. Search by value with `$findTimer[data;Take out the trash]`.
 
 ```js
@@ -215,9 +212,12 @@ $setTimeout[$sendMessage[$channelID;$timerData[data]];1h;reminder;;;Take out the
 | [ForgeDB](https://github.com/tryforge/ForgeDB) | SQLite, MySQL, PostgreSQL, MongoDB | Uses the configured database. SQLite stores timers in `timers.db` alongside ForgeDB's database. |
 | [QuorielDB](https://github.com/quoriel/db) | LMDB | Uses the `timers` record type under the configured `path` (default `database`). |
 
-QuorielDB registers the record type at startup without modifying `config.json`. You can read a timer directly with `$getRecord[timers;timeout:reminder]`.
+If the database is unavailable, timers behave as follows.
 
-If the store fails to open, new timers run in memory for that session. If stored timers cannot be read at startup, ForgeTimers retries for about 20 seconds, then leaves them inactive until the next restart. New timers are still saved. A failed write preserves an existing local schedule. If a new timer cannot be written and its record cannot be read, it runs in memory and logs a warning. You can clear or replace this timer, but other controls return `false`. Its ticks and completion leave the record of another timer untouched, so that timer may return after a restart. If cancellation succeeds but deleting the record fails, the timer can return after a restart.
+- If the database fails to open, new timers run in memory for that session.
+- If stored timers cannot be read at startup, ForgeTimers retries for about 20 seconds, then leaves them inactive until the next restart. New timers are still saved.
+- If a new timer cannot be saved, it still runs, but functions such as `$pauseTimer` can return `false` for it.
+- If a canceled timer cannot be deleted, it can return after a restart.
 
 ### Migration
 
@@ -253,7 +253,7 @@ The [events guide](guides/events.md) explains how to add commands for events and
 
 To run multiple shards in one process, add `shards: "auto"` to the `ForgeClient` options.
 
-With `ShardingManager`, use the same ForgeTimers build and shared storage across all processes. Restart all shards together when upgrading because the messages used to replace timers have changed.
+With `ShardingManager`, use the same ForgeTimers build and shared storage across all processes. Restart all shards together when you update ForgeTimers.
 
 Each shard process runs `clientReady`. Schedule a shared named timer only on shard 0 to avoid duplicate registrations. Use an anonymous timer for independent work on each shard.
 

@@ -234,6 +234,23 @@ const stored = (kind, duration, dueIn, name = "n") => (0, harness_1.persist)(new
             strict_1.default.ok(harness.ext.timersManager.isLive(kind, "n"));
         });
     }
+    (0, node_test_1.it)("keeps the record of a timer that starts right before the late one is deleted", async (t) => {
+        configure({ maxOverdue: 1000 }, { maxOverdue: 1000 });
+        await stored(harness_1.TimerKind.timeout, 60_000, -30_000);
+        const scheduler = harness.ext.timersManager["scheduler"];
+        const wait = scheduler.waitForPendingWrites.bind(scheduler);
+        const timer = new harness_1.Timer({ kind: harness_1.TimerKind.timeout, name: "n", code: "new", duration: 60_000 });
+        let started;
+        t.mock.method(scheduler, "waitForPendingWrites", async (kind, name) => {
+            await wait(kind, name);
+            // The new record is queued after the wait but before the deletion
+            started ??= scheduler.saveAndScheduleTimer(timer, async () => ({ ran: true }));
+        });
+        await harness.ready();
+        await started;
+        strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.timeout, "n"))?.code, "new");
+        strict_1.default.ok(harness.client.timeouts.has("n"));
+    });
 });
 (0, node_test_1.describe)("a name that is already live", () => {
     (0, node_test_1.it)("is left to the timer holding it, row and all", async () => {

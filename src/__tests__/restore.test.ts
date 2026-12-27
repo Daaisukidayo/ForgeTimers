@@ -287,6 +287,25 @@ describe("a name being scheduled while startup reads the old record", () => {
             assert.ok(harness.ext.timersManager.isLive(kind, "n"))
         })
     }
+
+    it("keeps the record of a timer that starts right before the late one is deleted", async (t) => {
+        configure({ maxOverdue: 1000 }, { maxOverdue: 1000 })
+        await stored(TimerKind.timeout, 60_000, -30_000)
+        const scheduler = harness.ext.timersManager["scheduler"]
+        const wait = scheduler.waitForPendingWrites.bind(scheduler)
+        const timer = new Timer({ kind: TimerKind.timeout, name: "n", code: "new", duration: 60_000 })
+        let started: Promise<unknown> | undefined
+        t.mock.method(scheduler, "waitForPendingWrites", async (kind: TimerKind, name: string) => {
+            await wait(kind, name)
+            // The new record is queued after the wait but before the deletion
+            started ??= scheduler.saveAndScheduleTimer(timer, async () => ({ ran: true }))
+        })
+        await harness.ready()
+        await started
+
+        assert.equal((await Database.get(TimerKind.timeout, "n"))?.code, "new")
+        assert.ok(harness.client.timeouts.has("n"))
+    })
 })
 
 describe("a name that is already live", () => {

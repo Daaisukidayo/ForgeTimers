@@ -254,7 +254,8 @@ class TimerRestorer {
             this.scheduler.scheduleTimer(timer, run);
     }
     /**
-     * Replays missed ticks up to the limit or until the target becomes unavailable or the claim expires.
+     * Replays missed ticks up to the limit or until the target becomes unavailable, the claim expires
+     * or another manager deletes or replaces the record.
      * @param timer Interval or cron being restored.
      * @param missed Ticks missed while down.
      * @param limit Replay limit after applying per-timer overrides.
@@ -272,13 +273,19 @@ class TimerRestorer {
             ? `${timer.kind} "${timer.name}": replaying ${toRun} of ${behind} missed.`
             : `${timer.kind} "${timer.name}": replaying ${toRun} missed.`);
         for (let i = 0; i < toRun; i++) {
+            // The check of the record would wait for the deletion of a timer that the previous run canceled
+            if (!owns())
+                return;
+            const stored = await this.scheduler.isStored(timer);
+            if (!owns())
+                return;
+            if (!stored)
+                return void this.scheduler.clear(timer.kind, timer.name);
             const outcome = await run(owns);
             if (!outcome.ran)
                 return;
             this.scheduler.emitTimerError(timer, outcome);
             this.scheduler.emitEvent(types_1.TimerEvent.timerFire, timer);
-            if (!owns())
-                return;
         }
     }
 }

@@ -124,11 +124,11 @@
 
 <ul>
 <li><strong>Pausing.</strong> Paused timers survive restarts unless <code>persist</code> is <code>false</code>. Timeouts and intervals resume with the remaining delay. A paused cron job keeps its deadline. If it has passed, the job resumes at the next match. Extending or rescheduling a paused timer keeps it paused.</li>
-<li><strong>Manual execution.</strong> <code>$executeTimer</code> leaves the record and deadline unchanged, does not count as a scheduled tick and emits no timer events. If the code runs on another shard, the function waits up to 15 seconds for it to finish, then returns <code>false</code> even if the code is still running.</li>
+<li><strong>Manual execution.</strong> <code>$executeTimer</code> leaves the record and deadline unchanged, does not count as a scheduled tick and emits no timer events. If code on another shard takes longer than 15 seconds, the function returns <code>false</code> while the code keeps running.</li>
 <li><strong>Bulk cancellation.</strong> Preview the matching records with <code>$findTimer</code> before using the same filters with <code>$clearTimers</code>.</li>
 </ul>
 <div class="tsd-alert tsd-alert-warning"><div class="tsd-alert-title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="../assets/icons.svg#icon-alertWarning"></use></svg><span>Warning</span></div><p>
-<code>$wipeTimers</code> deletes paused records but counts only active schedules. Anonymous timers keep running. If storage never opened, <code>$wipeTimers</code> cancels active named timers in memory only. If a database wipe fails, the function reports an error and stored timers may return on restart.</p>
+<code>$wipeTimers</code> deletes paused records but counts only active schedules. Anonymous timers keep running. If the database never opened, stored timers remain and may return on restart. If a database wipe fails, the function reports an error and stored timers may return on restart.</p>
 </div>
 <h2 id="properties" class="tsd-anchor-link">Properties<a href="#properties" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>Use these names with <code>$getTimer</code>, <code>$timerData</code>, <code>$oldTimer</code>, <code>$newTimer</code> and property filters.</p>

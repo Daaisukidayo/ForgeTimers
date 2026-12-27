@@ -247,7 +247,8 @@ class TimersManager {
                 // A failed read leaves `current` undefined
                 stored: (canceled && live) || (current === undefined && cleared ? active : current),
                 // Preserve the stored timer for the cancellation event even if deletion fails
-                result: await Database_1.Database.delete(kind, name).catch(Logger_1.Logger.error),
+                // Another manager can replace the record after the filters matched it
+                result: await Database_1.Database.delete(kind, name, filters && current?.timestamp).catch(Logger_1.Logger.error),
             };
         });
         const forgotten = (result?.affected ?? 0) > 0;
