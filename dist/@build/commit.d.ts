@@ -1,5 +1,2 @@
-export declare function parseMessage(input: string): {
-    message: string;
-    hide: boolean;
-};
+export {};
 //# sourceMappingURL=commit.d.ts.map
