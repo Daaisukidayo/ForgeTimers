@@ -51,6 +51,14 @@ const make = (duration, kind = structures_1.TimerKind.interval) => new structure
         const ahead = t.fireAt - Date.now();
         strict_1.default.ok(ahead > 0 && ahead <= 1000, `landed ${ahead}ms out, expected within one tick`);
     });
+    (0, node_test_1.it)("advance(fireAt) moves an overdue timer by one tick", () => {
+        const interval = make(1000);
+        interval.fireAt = 5000;
+        strict_1.default.equal(interval.advance(interval.fireAt).fireAt, 6000);
+        const cron = new structures_1.Timer({ name: "t", kind: structures_1.TimerKind.cron, cron: "0 * * * *", timezone: "UTC" });
+        cron.fireAt = 3_600_000;
+        strict_1.default.equal(cron.advance(cron.fireAt).fireAt, 7_200_000);
+    });
     (0, node_test_1.it)("advance() terminates on a zero duration", () => {
         const t = make(0);
         t.advance();

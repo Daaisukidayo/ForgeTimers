@@ -97,6 +97,21 @@ const stored = (kind, duration, dueIn, name = "n") => (0, harness_1.persist)(new
         await harness.ready();
         strict_1.default.equal(harness_1.marks.length, 2);
     });
+    for (const [limit, total] of [
+        [Infinity, 4],
+        [1, 1],
+    ]) {
+        (0, node_test_1.it)(`does not repeat replayed ticks after a restart with restoredTicksLimit ${limit}`, async () => {
+            configure({}, { restoredTicksLimit: limit });
+            const { fireAt } = await stored(harness_1.TimerKind.interval, 10_000, -35_000);
+            harness.ext.emitter.once(types_1.TimerEvent.timerFire, () => harness.disarm());
+            await harness.ready();
+            strict_1.default.equal(harness_1.marks.length, 1, "the restart did not stop the replay");
+            await harness.ready();
+            strict_1.default.equal(harness_1.marks.length, total);
+            strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.fireAt, fireAt + 40_000);
+        });
+    }
     (0, node_test_1.it)("stops a replay $wipeTimers reaches and counts its interval", async () => {
         configure({}, { restoredTicksLimit: Infinity });
         await (0, harness_1.persist)(new harness_1.Timer({

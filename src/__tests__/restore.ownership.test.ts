@@ -755,15 +755,32 @@ describe("wiping timers armed in another process", () => {
         assert.equal((await Database.get(TimerKind.interval, "n"))?.code, "new")
     })
 
+    const replacePaused = async () => {
+        await replace()
+        assert.ok(await pause(harness.ext.timersManager))
+    }
+
     it("does not control a paused timer that replaced the active one", { timeout: 5000 }, async () => {
         await arm(TimerKind.interval, 60_000)
-        const change = async () => {
-            await replace()
-            assert.ok(await pause(harness.ext.timersManager))
-        }
-        assert.deepEqual(await controlDuring("stop", stop, change), { cleared: false, forgotten: false })
+        assert.deepEqual(await controlDuring("stop", stop, replacePaused), { cleared: false, forgotten: false })
         assert.equal((await Database.get(TimerKind.interval, "n"))?.code, "new")
     })
+
+    const execute = (manager: ForgeTimers["timersManager"]) => manager.execute(TimerKind.interval, "n")
+    for (const [action, control, rejected] of [
+        ["stop", stop, { cleared: false, forgotten: false }],
+        ["execute", execute, false],
+    ] as const) {
+        it(`does not ${action} a paused timer that replaced the stored one`, { timeout: 5000 }, async () => {
+            const old = new Timer({ kind: TimerKind.interval, name: "n", code: "old", duration: 60_000, guildID })
+            old.timestamp -= 2000
+            old.pausedAt = Date.now()
+            await persist(old)
+
+            assert.deepEqual(await controlDuring<unknown>(action, control, replacePaused), rejected)
+            assert.equal((await Database.get(TimerKind.interval, "n"))?.code, "new")
+        })
+    }
 
     for (const [title, change, requests] of [
         ["repeats a control only once if the timer keeps changing", extend, 2],

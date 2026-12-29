@@ -294,6 +294,10 @@ class TimerCoordinator {
                     return false;
                 return this.local.handleRequest({ ...request, claim: host.claim });
             }
+            // No shard runs a paused timer, so only its record shows that it replaced the requested one
+            const row = await this.local.getStoredTimer(request.kind, request.name);
+            if (row && row.timestamp !== request.created)
+                return false;
             // A wipe that starts during the lookup deletes the record after it cancels the timers of this shard
             if (Date.now() >= deadline || revision !== this.local.getRevision())
                 return false;

@@ -266,8 +266,10 @@ export declare class Timer implements ITimer {
     scheduleNext(): this;
     /**
      * Advances by whole ticks to preserve the original schedule even after a slow run.
+     * @param from Unix timestamp in milliseconds that the new deadline must follow. Defaults to the current time.
+     * Pass `fireAt` to advance by one tick.
      */
-    advance(): this;
+    advance(from?: number): this;
 }
 export declare class MongoTimer extends Timer {
     /**

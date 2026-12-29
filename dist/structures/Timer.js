@@ -239,15 +239,17 @@ class Timer {
     }
     /**
      * Advances by whole ticks to preserve the original schedule even after a slow run.
+     * @param from Unix timestamp in milliseconds that the new deadline must follow. Defaults to the current time.
+     * Pass `fireAt` to advance by one tick.
      */
-    advance() {
+    advance(from = Date.now()) {
         if (this.isCron()) {
-            this.fireAt = (0, cron_1.nextRun)(this.cron, Math.max(this.fireAt, Date.now()), this.timezone);
+            this.fireAt = (0, cron_1.nextRun)(this.cron, Math.max(this.fireAt, from), this.timezone);
             return this;
         }
         if (this.duration <= 0)
             return this.scheduleNext();
-        const ticks = Math.max(1, Math.floor((Date.now() - this.fireAt) / this.duration) + 1);
+        const ticks = Math.max(1, Math.floor((from - this.fireAt) / this.duration) + 1);
         this.fireAt += ticks * this.duration;
         return this;
     }

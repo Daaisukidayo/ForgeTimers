@@ -130,6 +130,23 @@ describe("restoring intervals", () => {
         assert.equal(marks.length, 2)
     })
 
+    for (const [limit, total] of [
+        [Infinity, 4],
+        [1, 1],
+    ]) {
+        it(`does not repeat replayed ticks after a restart with restoredTicksLimit ${limit}`, async () => {
+            configure({}, { restoredTicksLimit: limit })
+            const { fireAt } = await stored(TimerKind.interval, 10_000, -35_000)
+            harness.ext.emitter.once(TimerEvent.timerFire, () => harness.disarm())
+            await harness.ready()
+            assert.equal(marks.length, 1, "the restart did not stop the replay")
+
+            await harness.ready()
+            assert.equal(marks.length, total)
+            assert.equal((await Database.get(TimerKind.interval, "n"))?.fireAt, fireAt + 40_000)
+        })
+    }
+
     it("stops a replay $wipeTimers reaches and counts its interval", async () => {
         configure({}, { restoredTicksLimit: Infinity })
         await persist(

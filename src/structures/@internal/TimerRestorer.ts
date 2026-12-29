@@ -280,7 +280,9 @@ export class TimerRestorer {
                 // The timer may have been replaced during replay
                 if (!owns()) return
 
-                await this.saveAndSchedule(timer.advance(), run, owns)
+                // The replay has already saved the next deadline unless it was disabled, stopped early or slow
+                if (timer.isOverdue()) await this.saveAndSchedule(timer.advance(), run, owns)
+                else this.scheduler.scheduleTimer(timer, run)
             })
         )
 
@@ -297,7 +299,7 @@ export class TimerRestorer {
 
     /**
      * Replays missed ticks up to the limit or until the target becomes unavailable, the claim expires
-     * or another manager deletes or replaces the record.
+     * or another manager deletes or replaces the record. Saves the next deadline before each run.
      * @param timer Interval or cron being restored.
      * @param missed Ticks missed while down.
      * @param limit Replay limit after applying per-timer overrides.
@@ -330,6 +332,11 @@ export class TimerRestorer {
             const stored = await this.scheduler.isStored(timer)
             if (!owns()) return
             if (!stored) return void this.scheduler.clear(timer.kind, timer.name)
+
+            // Saved before the run so a restart does not replay this tick again. The last run also skips
+            // the ticks past the limit
+            await this.scheduler.saveClaimedTimer(timer.advance(i < toRun - 1 ? timer.fireAt : undefined), owns)
+            if (!owns()) return
 
             const outcome = await run(owns)
             if (!outcome.ran) return

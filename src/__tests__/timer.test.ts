@@ -55,6 +55,16 @@ describe("Timer arithmetic", () => {
         assert.ok(ahead > 0 && ahead <= 1000, `landed ${ahead}ms out, expected within one tick`)
     })
 
+    it("advance(fireAt) moves an overdue timer by one tick", () => {
+        const interval = make(1000)
+        interval.fireAt = 5000
+        assert.equal(interval.advance(interval.fireAt).fireAt, 6000)
+
+        const cron = new Timer({ name: "t", kind: TimerKind.cron, cron: "0 * * * *", timezone: "UTC" })
+        cron.fireAt = 3_600_000
+        assert.equal(cron.advance(cron.fireAt).fireAt, 7_200_000)
+    })
+
     it("advance() terminates on a zero duration", () => {
         const t = make(0)
         t.advance()

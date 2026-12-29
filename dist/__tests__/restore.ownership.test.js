@@ -638,15 +638,29 @@ let harness;
         strict_1.default.ok(harness.client.intervals.has("n"));
         strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.code, "new");
     });
+    const replacePaused = async () => {
+        await replace();
+        strict_1.default.ok(await pause(harness.ext.timersManager));
+    };
     (0, node_test_1.it)("does not control a paused timer that replaced the active one", { timeout: 5000 }, async () => {
         await arm(harness_1.TimerKind.interval, 60_000);
-        const change = async () => {
-            await replace();
-            strict_1.default.ok(await pause(harness.ext.timersManager));
-        };
-        strict_1.default.deepEqual(await controlDuring("stop", stop, change), { cleared: false, forgotten: false });
+        strict_1.default.deepEqual(await controlDuring("stop", stop, replacePaused), { cleared: false, forgotten: false });
         strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.code, "new");
     });
+    const execute = (manager) => manager.execute(harness_1.TimerKind.interval, "n");
+    for (const [action, control, rejected] of [
+        ["stop", stop, { cleared: false, forgotten: false }],
+        ["execute", execute, false],
+    ]) {
+        (0, node_test_1.it)(`does not ${action} a paused timer that replaced the stored one`, { timeout: 5000 }, async () => {
+            const old = new harness_1.Timer({ kind: harness_1.TimerKind.interval, name: "n", code: "old", duration: 60_000, guildID });
+            old.timestamp -= 2000;
+            old.pausedAt = Date.now();
+            await (0, harness_1.persist)(old);
+            strict_1.default.deepEqual(await controlDuring(action, control, replacePaused), rejected);
+            strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "n"))?.code, "new");
+        });
+    }
     for (const [title, change, requests] of [
         ["repeats a control only once if the timer keeps changing", extend, 2],
         ["does not repeat a control that an unchanged timer rejects", async () => true, 1],
