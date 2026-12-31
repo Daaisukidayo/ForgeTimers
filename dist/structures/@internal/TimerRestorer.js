@@ -38,10 +38,7 @@ class TimerRestorer {
     async restoreTimers() {
         await this.scheduler.runRestore(() => this.loadStoredTimers());
     }
-    /**
-     * Checks shard ownership. Shard 0 handles timers without a guild.
-     * @param timer Timer to check.
-     */
+    /** Checks shard ownership. Shard 0 handles timers without a guild. */
     isLocalTimer(timer) {
         if (!timer.guildID) {
             return !this.client.shard || this.client.shard.ids.includes(0);
@@ -174,10 +171,7 @@ class TimerRestorer {
                 this.scheduler.warnInvalidTimerKind(timer.kind, timer.name);
         }
     }
-    /**
-     * Applies per-timer overrides to the configuration for this kind.
-     * @param timer Timer to resolve for.
-     */
+    /** Applies per-timer overrides to the configuration for this kind. */
     resolveTimerOptions(timer) {
         const config = { ...this.timers.configOf(timer.kind), ...(0, overrides_1.readOverrides)(timer.config ?? {}) };
         // Fractional limits allow only complete ticks
@@ -185,24 +179,13 @@ class TimerRestorer {
             config.restoredTicksLimit = Math.trunc(config.restoredTicksLimit);
         return config;
     }
-    /**
-     * Returns the cron validation error or null for a valid schedule.
-     * @param timer Cron to check.
-     */
     getCronError(timer) {
         if (!timer.isCron())
             return "it is a cron with no expression to run on";
         const invalid = (0, cron_1.cronError)(timer.cron, timer.timezone);
         return invalid ? `its expression "${timer.cron}" can no longer be read: ${invalid}` : null;
     }
-    /**
-     * Discards expired timeouts, queues overdue runs and schedules future runs.
-     * @param timer Timeout being restored.
-     * @param timing Time past the deadline and applicable limits.
-     * @param run Timeout callback.
-     * @param dueNow Runs already due, started after the scan.
-     * @returns Whether the timeout counts as restored for `timersReady`.
-     */
+    /** Discards expired timeouts, queues overdue runs and schedules future runs. */
     async restoreTimeout(timer, timing, run, dueNow) {
         if (timing.late) {
             Logger_1.Logger.warn(`Discarding timeout "${timer.name}": overdue by ${timing.overdueBy}ms (max ${timing.config.maxOverdue}ms)`);
@@ -225,9 +208,6 @@ class TimerRestorer {
     /**
      * Runs an overdue timeout and marks its record right before the code starts.
      * Code that stops the process would otherwise run again at every startup.
-     * @param timer Timeout that was due before startup.
-     * @param run Timeout callback.
-     * @param owns Checks whether the claim is still valid.
      */
     async runLastTime(timer, run, owns) {
         const started = Timer_1.Timer.from({ ...timer, config: { ...timer.config, started: timer.fireAt } });
@@ -251,10 +231,6 @@ class TimerRestorer {
     }
     /**
      * Skips expired ticks, replays missed ticks up to the limit and schedules the next run.
-     * @param timer Interval or cron being restored.
-     * @param timing Time past the deadline and applicable limits.
-     * @param run Callback for each tick.
-     * @param dueNow Replays already due, started after the scan.
      * @returns Always true because missed ticks do not invalidate a recurring timer.
      */
     async restoreRepeatingTimer(timer, timing, run, dueNow) {
@@ -293,11 +269,6 @@ class TimerRestorer {
     /**
      * Replays missed ticks up to the limit or until the target becomes unavailable, the claim expires
      * or another manager deletes or replaces the record. Saves the next deadline before each run.
-     * @param timer Interval or cron being restored.
-     * @param missed Ticks missed while down.
-     * @param limit Replay limit after applying per-timer overrides.
-     * @param run Callback for each tick.
-     * @param owns Checks whether the claim is still valid.
      */
     async replayMissedTicks(timer, missed, limit, run, owns) {
         if (!limit)

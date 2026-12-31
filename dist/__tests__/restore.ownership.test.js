@@ -25,7 +25,6 @@ let harness;
         strict_1.default.equal(harness.client.timeouts.has("n"), true, "a guild it never uses must not hold its code back");
     });
     (0, node_test_1.it)("takes only the guilds its own shards own, even if they are not in cache", async () => {
-        // Use Discord's shard calculation for each guild ID
         const ours = "1234567890123456789";
         const mine = discord_js_1.ShardClientUtil.shardIdForGuildId(ours, 4);
         const theirs = "9876543210987654321";
@@ -82,7 +81,6 @@ let harness;
         strict_1.default.equal(harness.client.timeouts.has("n"), true);
     });
     (0, node_test_1.it)("is left alone on every other shard", async () => {
-        // Prevent duplicate execution across shards
         harness.client.shard = { ids: [1] };
         await guildless();
         await harness.ready();

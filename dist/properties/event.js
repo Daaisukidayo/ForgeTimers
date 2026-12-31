@@ -6,9 +6,9 @@ exports.TimerEventProperty = void 0;
  */
 var TimerEventProperty;
 (function (TimerEventProperty) {
-    /** Reason the timer was discarded without running. */
+    /** Reason the timer was discarded instead of running. */
     TimerEventProperty["dropReason"] = "dropReason";
-    /** Reason storage setup or migration failed. */
+    /** Why storage setup, migration or the startup read failed. */
     TimerEventProperty["failReason"] = "failReason";
     /** Error that stopped timer execution. */
     TimerEventProperty["errorMessage"] = "errorMessage";

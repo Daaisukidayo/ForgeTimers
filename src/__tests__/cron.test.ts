@@ -7,10 +7,8 @@ let harness: TestHarness
 
 useHarness((booted) => (harness = booted))
 
-/** A cron expression that runs every second. */
 const EVERY_SECOND = "* * * * * *"
 
-/** Creates a one-second cron with a deadline `secondsAgo` seconds in the past. */
 function overdueCron(name: string, secondsAgo: number) {
     const timer = new Timer({
         name,
@@ -173,7 +171,7 @@ describe("reading a cron back", () => {
 describe("a cron across a change of the clocks", () => {
     const ZONE = "America/New_York"
 
-    /** Local times of upcoming occurrences in the specified time zone. */
+    /** Returns the first occurrences after `from` as local times in `ZONE`. */
     const localRuns = (expression: string, from: string, count = 3) => {
         const hits: string[] = []
         let at = Date.parse(from)
@@ -327,7 +325,6 @@ describe("a cron across a restart", () => {
     })
 
     it("counts no further than the limit, however long it was down", async () => {
-        // Stop at the replay limit instead of scanning all 86,400 occurrences
         const day = overdueCron("ancient", 86_400)
 
         const started = Date.now()

@@ -22,9 +22,6 @@ const cutName = (store, name) => {
         name,
     ]);
 };
-/**
- * Tests upgrades from an existing database with fewer columns.
- */
 (0, node_test_1.describe)("opening a database an older build left behind", () => {
     (0, node_test_1.it)("adds the columns it is missing, and keeps the rows", async () => {
         const store = await harness_1.Database.use("forgedb");

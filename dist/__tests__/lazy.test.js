@@ -41,9 +41,7 @@ const node_fs_1 = require("node:fs");
 const node_os_1 = require("node:os");
 const node_path_1 = require("node:path");
 const node_test_1 = require("node:test");
-/** Optional packages required by each storage backend. */
 const BACKEND_PACKAGES = ["typeorm", "reflect-metadata", "@tryforge/forge.db", "@quoriel/db"];
-/** Returns false for packages that cannot be resolved. */
 const loaded = (pkg) => {
     try {
         return !!require.cache[require.resolve(pkg)];
@@ -111,7 +109,6 @@ const folder = (0, node_fs_1.mkdtempSync)((0, node_path_1.join)((0, node_os_1.tm
     (0, node_test_1.it)("exports the stores the loader reaches for", async () => {
         const quoriel = await Promise.resolve().then(() => __importStar(require("../structures/stores/QuorielDBStore")));
         const forge = await Promise.resolve().then(() => __importStar(require("../structures/stores/ForgeDBStore")));
-        // Check that the loader still resolves both exported class names
         strict_1.default.equal(typeof quoriel.QuorielDBStore, "function", "QuorielDBStore is what load() constructs");
         strict_1.default.equal(typeof forge.ForgeDBStore, "function", "ForgeDBStore is what load() constructs");
     });

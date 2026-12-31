@@ -424,7 +424,7 @@ describe("the message a timer was scheduled from", () => {
     })
 
     it("is fetched again and becomes the target", async () => {
-        // The scheduling user's message identifies the original prefix command target
+        // As with a prefix command, the scheduling user wrote the message
         await withMessage("msg-1", "$testMark[$authorID]", "author-1")
         await harness.ready()
         await waitFor(() => marks.length > 0)

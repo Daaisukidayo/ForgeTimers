@@ -36,9 +36,7 @@ const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.per
             type: types_1.TimerEvent.timersReady,
             code: "$testMark[ready:$eventData[restored]:$eventData[dropped]]",
         });
-        // Within the one-second limit
         await overdue("kept");
-        // One hour overdue
         await (0, harness_1.persist)(new harness_1.Timer({ name: "stale", kind: harness_1.TimerKind.timeout, code: "x", duration: 3_600_000, channelID: "chan-1" }), Date.now() - 3_600_000);
         await harness.ready();
         strict_1.default.ok(await (0, harness_1.marked)("ready:1:1"), `wrong tally: ${harness_1.marks.filter((mark) => mark.startsWith("ready:"))}`);

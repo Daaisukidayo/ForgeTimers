@@ -26,30 +26,18 @@ export type ITimerFilter = [TimerProperty, string]
 
 export type IFilterResult = { ok: true; pairs: ITimerFilter[] } | { ok: false; error: Return }
 
-/**
- * Serializes objects as JSON to avoid returning `[object Object]`.
- * @param value Value to check.
- */
+/** Whether a value needs JSON to keep its structure when it is returned as text. */
 export function isStructured(value: unknown) {
     return typeof value === "object" && value !== null
 }
 
-/**
- * Returns a timer property as JSON for objects or plain text for other values.
- * @param fn Native function returning the property.
- * @param timer Timer to read.
- * @param property Property to return.
- */
+/** Returns a timer property as JSON for objects or plain text for other values. */
 export function answer(fn: Pick<CompiledFunction, "success" | "successJSON">, timer: Timer, property: TimerProperty) {
     const value = TimerProperties[property](timer)
     return isStructured(value) ? fn.successJSON(value) : fn.success(value)
 }
 
-/**
- * Converts a timer property to text for filter comparisons.
- * @param timer Timer to read.
- * @param property Property to read.
- */
+/** Converts a timer property to text for filter comparisons. */
 export function textOf(timer: Timer, property: TimerProperty) {
     const value = TimerProperties[property](timer)
 
@@ -57,12 +45,7 @@ export function textOf(timer: Timer, property: TimerProperty) {
     return typeof value === "object" ? JSON.stringify(value) : String(value)
 }
 
-/**
- * Parses alternating property names and filter values.
- * @param fn Native function processing the filters.
- * @param filters Property names followed by their expected values.
- * @returns Parsed pairs or a validation error.
- */
+/** Parses alternating property names and filter values. Returns the pairs or a validation error. */
 export function readFilters(fn: Pick<CompiledFunction, "error" | "data">, filters: string[]): IFilterResult {
     const pairs: ITimerFilter[] = []
 
@@ -84,11 +67,6 @@ export function readFilters(fn: Pick<CompiledFunction, "error" | "data">, filter
     return { ok: true, pairs }
 }
 
-/**
- * Whether a timer matches every pair.
- * @param timer Timer to check.
- * @param pairs Required property values.
- */
 export function matches(timer: Timer, pairs: ITimerFilter[]) {
     return pairs.every(([named, wanted]) => textOf(timer, named) === wanted)
 }

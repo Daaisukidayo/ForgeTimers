@@ -66,7 +66,6 @@ describe("every reader of a timer's properties", () => {
         const event = read("old=")
         const own = read("data=")
 
-        // Preserve the array instead of joining its elements into a string
         for (const [who, raw] of [
             ["$oldTimer", event.old],
             ["$newTimer", event.new],
@@ -75,7 +74,6 @@ describe("every reader of a timer's properties", () => {
             assert.deepEqual(JSON.parse(raw), ["first", "second"], `${who} flattened the arguments`)
         }
 
-        // Missing properties should produce an empty value
         assert.equal(event.cron, "", "$timerData spelled a missing property out as null in an event")
         assert.equal(own.none, "", "$timerData spelled a missing property out as null in a timer's own code")
     })

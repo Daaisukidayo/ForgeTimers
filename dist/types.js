@@ -17,7 +17,7 @@ var TimerEvent;
     TimerEvent["timerResume"] = "timerResume";
     /** A stored timer was restored at startup. Read its delay with `$eventData[overdueBy]`. */
     TimerEvent["timerRestore"] = "timerRestore";
-    /** A stored timer was discarded without running. Read the reason with `$eventData[dropReason]`. */
+    /** A stored timer was discarded instead of running. Read the reason with `$eventData[dropReason]`. */
     TimerEvent["timerDrop"] = "timerDrop";
     /**
      * Restoration completed. Read the counts with `$eventData[restored]` and `$eventData[dropped]`.

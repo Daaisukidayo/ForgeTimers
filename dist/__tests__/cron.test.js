@@ -9,9 +9,7 @@ const harness_1 = require("./support/harness");
 const cron_1 = require("../functions/cron");
 let harness;
 (0, harness_1.useHarness)((booted) => (harness = booted));
-/** A cron expression that runs every second. */
 const EVERY_SECOND = "* * * * * *";
-/** Creates a one-second cron with a deadline `secondsAgo` seconds in the past. */
 function overdueCron(name, secondsAgo) {
     const timer = new harness_1.Timer({
         name,
@@ -138,7 +136,7 @@ function overdueCron(name, secondsAgo) {
 });
 (0, node_test_1.describe)("a cron across a change of the clocks", () => {
     const ZONE = "America/New_York";
-    /** Local times of upcoming occurrences in the specified time zone. */
+    /** Returns the first occurrences after `from` as local times in `ZONE`. */
     const localRuns = (expression, from, count = 3) => {
         const hits = [];
         let at = Date.parse(from);
@@ -251,7 +249,6 @@ function overdueCron(name, secondsAgo) {
         strict_1.default.equal(harness_1.marks.length, 2, `it ran past its own limit: ${harness_1.marks.length}`);
     });
     (0, node_test_1.it)("counts no further than the limit, however long it was down", async () => {
-        // Stop at the replay limit instead of scanning all 86,400 occurrences
         const day = overdueCron("ancient", 86_400);
         const started = Date.now();
         // Count one extra occurrence to detect an exceeded limit

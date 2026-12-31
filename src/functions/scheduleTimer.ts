@@ -7,8 +7,6 @@ import { setLongInterval, setLongTimeout } from "./longTimers"
 
 /**
  * Returns a scheduling error or null if the timer can be scheduled.
- * @param fn The scheduling native.
- * @param ctx Context of the scheduling call.
  * @param code Code field with raw text available since ForgeScript 2.7.0.
  */
 export function schedulingError(
@@ -20,17 +18,12 @@ export function schedulingError(
     return fn.error(ErrorType.UnsupportedExtensionVersion, ForgeTimers.of(ctx.client).name, ctx.client.version)
 }
 
-/**
- * Checks that the timer name fits the storage key for its kind.
- */
+/** Checks that the timer name fits the storage key for its kind. */
 export function nameFits(kind: TimerKind) {
     return (name: string) => name.length <= Timer.maxNameLength(kind)
 }
 
-/**
- * Captures the scheduling context shared by all timer kinds.
- * @param ctx Context of the scheduling call.
- */
+/** Captures the scheduling context shared by all timer kinds. */
 export function originOf(ctx: Context) {
     return {
         path: ctx.cmd?.data.path ?? null,

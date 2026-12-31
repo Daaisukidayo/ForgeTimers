@@ -166,8 +166,7 @@ class Timer {
         return typeof this.pausedAt === "number";
     }
     /**
-     * Restores a timer from a plain record and maps the legacy `hostID` field from versions before 2.0.0 to `authorID`.
-     * @param data Row to rebuild.
+     * Rebuilds a timer from a plain record and maps the legacy `hostID` field from versions before 2.0.0 to `authorID`.
      */
     static from(data) {
         const timer = Object.assign(Object.create(Timer.prototype), data);
@@ -223,7 +222,6 @@ class Timer {
     missedTicks(limit = Infinity) {
         if (!this.isOverdue())
             return 0;
-        // Cron schedules require counting individual occurrences up to the limit
         if (this.isCron())
             return (0, cron_1.missedRuns)(this.cron, this.fireAt, limit, this.timezone);
         if (this.kind !== TimerKind.interval || this.duration <= 0)
@@ -231,7 +229,7 @@ class Timer {
         return Math.floor(this.overdueBy() / this.duration) + 1;
     }
     /**
-     * Schedules the next cron match or starts a full delay from now after a skipped tick.
+     * Moves the deadline to the next cron match or, for other timers, to a full delay from now.
      */
     scheduleNext() {
         this.fireAt = this.isCron() ? (0, cron_1.nextRun)(this.cron, Date.now(), this.timezone) : Date.now() + this.duration;

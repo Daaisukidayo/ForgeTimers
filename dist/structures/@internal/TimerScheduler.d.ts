@@ -46,16 +46,11 @@ export declare class TimerScheduler {
     /**
      * Serializes writes for each timer in request order.
      * This prevents a delayed tick from overwriting a pause.
-     * @param write Operation to run after previous writes complete.
      */
     queueWrite<T>(kind: TimerKind, name: string, write: () => Promise<T>): Promise<T>;
-    /**
-     * Pending writes to await before reading the stored timer.
-     */
     waitForPendingWrites(kind: TimerKind, name: string): Promise<void>;
     /**
      * Queues persistence and scheduling together. A new timer can run in memory if the write fails.
-     * @param timer Timer to write.
      * @param run Timer callback, or null when the calling shard will arm the replacement.
      * @param deadline Shard request deadline in Unix milliseconds.
      * @param claim Expected owner of a cross-shard replacement.
@@ -80,58 +75,37 @@ export declare class TimerScheduler {
     /**
      * Skips the tick update if another operation has replaced the timer.
      * Cancels a sharded timer if another manager has deleted or replaced its record.
-     * @param timer Timer to write.
      * @param owns Claim check evaluated when the queued write starts.
      */
     saveClaimedTimer(timer: Timer, owns: () => boolean): Promise<void>;
     /**
-     * Queues deletion of a timer that is not restored when storage is available.
-     * @param timer Timer to delete.
-     * @returns Whether the record was deleted. False if a new timer has taken the name.
+     * Queues deletion of a record that startup discards instead of restoring.
+     * @returns Whether the record was deleted. It stays if a new timer has taken the name.
      */
     deleteStoredTimer(timer: Timer): Promise<boolean>;
     private deleteRecord;
-    /**
-     * Runs a timeout once. Blocks pause and reschedule requests during execution to prevent duplicate runs.
-     * @param timer Timeout that fires.
-     * @param run Timer callback.
-     * @param owns Checks whether the claim is still valid.
-     */
+    /** Runs a timeout once. Rejects pause, reschedule and extend requests meanwhile to prevent duplicate runs. */
     runTimeout(timer: Timer, run: Runner, owns: () => boolean): Promise<undefined>;
     /**
      * Emits the event if it has listeners. Logs errors from synchronous listeners without rethrowing them.
-     * @param name Event to emit.
      * @param timer For `$timerData` and `$newTimer`.
      * @param event Extras for `$eventData`.
      * @param previous For `$oldTimer`.
      */
     emitEvent(name: TimerEvent, timer: Timer, event?: ITimerEventData, previous?: Timer): void;
-    /**
-     * Reports the error that stopped execution through `timerError`.
-     * @param timer Timer whose code ran.
-     * @param outcome Execution result.
-     */
     emitTimerError(timer: Timer, { failure }: IRunOutcome): void;
-    /**
-     * Creates an event snapshot independent of subsequent timer updates.
-     * @param timer Timer to copy.
-     */
+    /** Creates an event snapshot independent of subsequent timer updates. */
     createSnapshot(timer: Timer): Timer;
     /**
-     * Emits `timerCancel` with the stored timer or its identity if only a local schedule existed.
+     * Emits `timerCancel` with the canceled timer, or only with its kind and name if its record is gone.
      * @param wasLive Whether to report a local timer even if its record is missing.
-     * @param stored Previously stored timer.
+     * @param stored Canceled timer from storage or memory.
      */
     emitTimerCancel(kind: TimerKind, name: string, wasLive: boolean, stored: Timer | null | void): void;
-    /**
-     * Checks for listeners before reading or copying event data.
-     * @param name Event to check.
-     */
     hasEventListeners(name: TimerEvent): boolean;
     /**
      * Reserves the timer name during restoration before scheduling the next run.
      * Releases the claim even if restoration fails.
-     * @param task Operation that receives the claim check.
      */
     reserveReplay(timer: Timer, task: (owns: () => boolean) => Promise<void>): () => Promise<void>;
     getClaim(kind: TimerKind, name: string): string | undefined;
@@ -154,7 +128,6 @@ export declare class TimerScheduler {
     getRun({ id, timestamp }: Timer): ITimerRun | undefined;
     /**
      * Applies a saved change to the schedule. A paused timer keeps only its callback.
-     * @param timer Changed timer.
      * @param current Callback to keep, if any.
      */
     updateSchedule(timer: Timer, current?: ITimerRun): void;
@@ -175,33 +148,14 @@ export declare class TimerScheduler {
      * Tracks the current timeout chunk so `clear` can cancel it.
      * Logs callback errors without changing the schedule.
      * @param delay Wait in ms.
-     * @param fn Tick body.
      */
     private armTimeout;
-    /**
-     * Claims the name and schedules by kind.
-     * @param timer Timer to arm.
-     * @param run Timer callback.
-     */
     scheduleTimer(timer: Timer, run: Runner): void;
-    /**
-     * Schedules a timeout while its claim is valid. A skipped execution keeps the stored record.
-     * @param timer Timeout to schedule.
-     * @param run Timer callback.
-     * @param owns Checks whether the claim is still valid.
-     */
+    /** Schedules a timeout that runs only if its claim is still valid. A skipped run keeps the stored record. */
     private scheduleTimeout;
-    /**
-     * Saves the next deadline and reschedules before execution. Stops if the claim expires during the write.
-     * @param timer Interval or cron to schedule.
-     * @param run Callback for each tick.
-     * @param owns Checks whether the claim is still valid.
-     */
+    /** Saves the next deadline and reschedules before execution. Stops if the claim expires during the write. */
     private scheduleRepeatingTimer;
-    /**
-     * Warns and skips unknown timer kinds from newer schemas.
-     * @param kind Unsupported timer kind.
-     */
+    /** Warns and skips unknown timer kinds from newer schemas. */
     warnInvalidTimerKind(kind: never, name: string): void;
 }
 //# sourceMappingURL=TimerScheduler.d.ts.map

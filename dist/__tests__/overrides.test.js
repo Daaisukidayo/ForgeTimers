@@ -98,7 +98,6 @@ const stored = (kind, duration, dueIn, config) => (0, harness_1.persist)(new har
         strict_1.default.equal(harness.client.timeouts.has("n"), true);
     });
     (0, node_test_1.it)("prefers the timer's own maxOverdue over the extension's", async () => {
-        // The per-timer limit expires this timeout before the default limit
         configure({ maxOverdue: 3_600_000 }, {});
         await stored(harness_1.TimerKind.timeout, 3_600_000, -60_000, { maxOverdue: 1000 });
         await harness.ready();
@@ -106,7 +105,6 @@ const stored = (kind, duration, dueIn, config) => (0, harness_1.persist)(new har
         strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), null);
     });
     (0, node_test_1.it)("prefers the timer's own maxOverdue on an interval, which skips the tick instead of dropping it", async () => {
-        // The override excludes ticks eligible under the default replay limit
         configure({}, { maxOverdue: 3_600_000, restoredTicksLimit: Infinity });
         await stored(harness_1.TimerKind.interval, 10_000, -35_000, { maxOverdue: 1000 });
         const restoredAt = Date.now();
@@ -130,7 +128,6 @@ const stored = (kind, duration, dueIn, config) => (0, harness_1.persist)(new har
         strict_1.default.equal(harness_1.marks.length, 2, `the config said replay nothing, the timer said 2, got ${harness_1.marks.length}`);
     });
     (0, node_test_1.it)("still reads the extension's config for what the timer left out", async () => {
-        // Overriding persist leaves the configured tick limit in effect
         configure({}, { restoredTicksLimit: 3 });
         await stored(harness_1.TimerKind.interval, 10_000, -35_000, { persist: true });
         await harness.ready();

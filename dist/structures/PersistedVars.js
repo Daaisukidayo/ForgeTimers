@@ -6,7 +6,10 @@ exports.restoreVars = restoreVars;
 exports.rehydrateLocalFunctions = rehydrateLocalFunctions;
 const forgescript_1 = require("@tryforge/forgescript");
 const Logger_1 = require("./@internal/Logger");
-/** Version 0 used plain JSON. Version 1 tags dates, maps, sets, regular expressions and big integers and skips individual unsupported values. */
+/**
+ * Version 0 used plain JSON. Version 1 tags dates, maps, sets, regular expressions and big integers
+ * and skips individual unsupported values.
+ */
 exports.VARS_SCHEMA_VERSION = 1;
 const TAG = "$forge";
 function isTagged(value) {
@@ -67,22 +70,16 @@ const CODECS = {
         deserialize: (payload) => new Set(payload.map(decode)),
     },
 };
-/**
- * Encodes a value and wraps it in its tagged representation.
- * @param tag Codec to run.
- * @param value Value to encode.
- * @param walk Encoder for nested values.
- */
+/** Encodes a value and wraps it in its tagged representation. */
 function applyCodec(tag, value, walk) {
     const payload = CODECS[tag].serialize(value, walk);
     return payload.ok ? { ok: true, value: { [TAG]: tag, value: payload.value } } : FAILED;
 }
 /**
  * Converts a value to JSON-compatible data while preserving its type.
- * @param value Value to encode.
  * @param seen Objects on the current path, to break cycles.
  * @param path Variable path used in log messages.
- * @param dropped Tracks unsupported values.
+ * @param dropped Receives the paths of unsupported values.
  */
 function encode(value, seen, path, dropped) {
     if (value === null)
@@ -141,10 +138,7 @@ function encode(value, seen, path, dropped) {
         seen.delete(obj);
     }
 }
-/**
- * Rebuilds a value written by {@link encode}.
- * @param value Stored value.
- */
+/** Rebuilds a value written by {@link encode}. */
 function decode(value) {
     if (value === null || typeof value !== "object")
         return value;

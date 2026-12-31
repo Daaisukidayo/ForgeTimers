@@ -19,7 +19,10 @@ export interface IPersistedVars {
     interaction?: IPersistedInteraction
 }
 
-/** Version 0 used plain JSON. Version 1 tags dates, maps, sets, regular expressions and big integers and skips individual unsupported values. */
+/**
+ * Version 0 used plain JSON. Version 1 tags dates, maps, sets, regular expressions and big integers
+ * and skips individual unsupported values.
+ */
 export const VARS_SCHEMA_VERSION = 1
 
 const TAG = "$forge"
@@ -49,21 +52,8 @@ type Walk = (value: unknown, suffix: string) => Encoded
 const NO_WALK: Walk = () => FAILED
 
 interface ICodec {
-    /**
-     * Checks whether the codec supports this value.
-     * @param value Value to test.
-     */
     supports(value: unknown): boolean
-    /**
-     * Returns the payload or FAILED if encoding fails.
-     * @param value Value to encode.
-     * @param walk Encoder for nested values.
-     */
     serialize(value: never, walk: Walk): Encoded
-    /**
-     * Decodes the stored payload.
-     * @param payload Data associated with the type tag.
-     */
     deserialize(payload: unknown): unknown
 }
 
@@ -120,12 +110,7 @@ const CODECS: Record<string, ICodec> = {
     },
 }
 
-/**
- * Encodes a value and wraps it in its tagged representation.
- * @param tag Codec to run.
- * @param value Value to encode.
- * @param walk Encoder for nested values.
- */
+/** Encodes a value and wraps it in its tagged representation. */
 function applyCodec(tag: string, value: unknown, walk: Walk): Encoded {
     const payload = CODECS[tag].serialize(value as never, walk)
     return payload.ok ? { ok: true, value: { [TAG]: tag, value: payload.value } } : FAILED
@@ -133,10 +118,9 @@ function applyCodec(tag: string, value: unknown, walk: Walk): Encoded {
 
 /**
  * Converts a value to JSON-compatible data while preserving its type.
- * @param value Value to encode.
  * @param seen Objects on the current path, to break cycles.
  * @param path Variable path used in log messages.
- * @param dropped Tracks unsupported values.
+ * @param dropped Receives the paths of unsupported values.
  */
 function encode(value: unknown, seen: WeakSet<object>, path: string, dropped: string[]): Encoded {
     if (value === null) return { ok: true, value: null }
@@ -198,10 +182,7 @@ function encode(value: unknown, seen: WeakSet<object>, path: string, dropped: st
     }
 }
 
-/**
- * Rebuilds a value written by {@link encode}.
- * @param value Stored value.
- */
+/** Rebuilds a value written by {@link encode}. */
 function decode(value: unknown): unknown {
     if (value === null || typeof value !== "object") return value
 

@@ -107,9 +107,7 @@ export const PRESS_CODE =
     `$setTimeout[$let[id;$interactionReply[ForgeTimers reply check;true]]$smokeReport[replied:$get[id]];${OVERDUE_DELAY};${REPLY_NAME}]` +
     `$smokeReport[pressed]`
 
-/**
- * Checks the paused state after restart before testing whether the timer resumes.
- */
+/** Checks the paused state after restart before testing whether the timer resumes. */
 export const VERIFY_CODE =
     `$smokeReport[booted]` +
     `$smokeReport[still-held:$getTimer[timeout;${PAUSED_NAME};paused]]` +
@@ -207,7 +205,6 @@ async function waitForTheWoken() {
     await wait(untilRun + TOLERANCE)
 }
 
-/** Waits for the cron's first run after the restart. */
 async function waitForTheCron() {
     if (seen("cron", bootedAt)) return
 

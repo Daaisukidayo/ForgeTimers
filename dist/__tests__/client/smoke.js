@@ -81,9 +81,7 @@ exports.SEED_CODE = `$let[carried;${exports.CARRIED}]` +
 /** Code of the stand-in button press. Its timer is due during the downtime, so the second startup has to reply. */
 exports.PRESS_CODE = `$setTimeout[$let[id;$interactionReply[ForgeTimers reply check;true]]$smokeReport[replied:$get[id]];${exports.OVERDUE_DELAY};${exports.REPLY_NAME}]` +
     `$smokeReport[pressed]`;
-/**
- * Checks the paused state after restart before testing whether the timer resumes.
- */
+/** Checks the paused state after restart before testing whether the timer resumes. */
 exports.VERIFY_CODE = `$smokeReport[booted]` +
     `$smokeReport[still-held:$getTimer[timeout;${exports.PAUSED_NAME};paused]]` +
     `$smokeReport[left-alone:$timerRunning[timeout;${exports.PAUSED_NAME}]]` +
@@ -163,7 +161,6 @@ async function waitForTheWoken() {
     console.log((0, exports.grey)(`waiting ${Math.round(untilRun / 1000)}s more for the timer that was let go of`));
     await wait(untilRun + exports.TOLERANCE);
 }
-/** Waits for the cron's first run after the restart. */
 async function waitForTheCron() {
     if (seen("cron", bootedAt))
         return;

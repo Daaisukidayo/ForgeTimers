@@ -5,20 +5,17 @@ export const errorState = Symbol("timerError")
 type ErrorState = { message?: string }
 type TrackedContext = BaseContext & { [errorState]?: ErrorState }
 
-/** Tracks errors from `$async` separately for each timer, including nested timers. */
+/** Error state of the timer whose `$async` code is running. Timers scheduled by that code have their own. */
 const background = new AsyncLocalStorage<ErrorState>()
 
-/** A cached function copy records errors on the active context. */
+/** Maps each function to a copy that records errors on the context running it, so all timers can share the copy. */
 const trackedFunctions = new WeakMap<CompiledFunction, CompiledFunction>()
 
 export function watchField<T extends Pick<IExtendedCompiledFunctionField, "functions">>(field: T): T {
     return { ...field, functions: field.functions.map(watchFunction) }
 }
 
-/**
- * Copies the function and its nested calls to capture errors that stop execution.
- * @param fn Original function to copy.
- */
+/** Copies the function and its nested calls to capture errors that stop execution. */
 function watchFunction(fn: CompiledFunction): CompiledFunction {
     const known = trackedFunctions.get(fn)
     if (known) return known
@@ -38,7 +35,6 @@ function watchFunction(fn: CompiledFunction): CompiledFunction {
                 if (!state) return
                 // Asynchronous calls do not affect the parent execution result
                 if (background.getStore() === state) return
-                // Ignore errors from silent functions
                 state.message = err instanceof Error && !fn.data.silent ? err.message : undefined
             }
 

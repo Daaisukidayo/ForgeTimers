@@ -68,10 +68,7 @@ function reasonOf(err: unknown) {
 export class TimerRunner {
     public constructor(private readonly client: ForgeClient) {}
 
-    /**
-     * Compiles the code now and fetches the Discord target on the first run.
-     * @param timer Timer to build a runner for.
-     */
+    /** Compiles the code now and fetches the Discord target on the first run. */
     public createRunner(timer: Timer): IRunnerResult {
         let compiled
 
@@ -157,10 +154,7 @@ export class TimerRunner {
         return { ok: true, run }
     }
 
-    /**
-     * Looks up the command by path and name, then by path, then by name. Returns null if nothing matches.
-     * @param timer Timer to look up.
-     */
+    /** Looks up the command by path and name, then by path, then by name. Returns null if nothing matches. */
     private getCommand(timer: Timer) {
         if (!timer.path && !timer.commandName) return null
 
@@ -175,10 +169,7 @@ export class TimerRunner {
         )
     }
 
-    /**
-     * Resolves the target, the scheduling user and their guild member. Reuses the target's author when possible.
-     * @param timer Timer about to run.
-     */
+    /** Resolves the target, the scheduling user and their guild member. Reuses the target's author when possible. */
     private async resolveExecutionContext(timer: Timer): Promise<IResolveResult> {
         let complete = true
         const optional: Optional = (request) =>
@@ -214,9 +205,6 @@ export class TimerRunner {
     /**
      * Rebuilds the interaction that scheduled a timer. ForgeScript would send its private replies to a channel target
      * as public messages. It can only send, edit and delete replies because the record has no options or custom ID.
-     * @param timer Timer about to run.
-     * @param stored ID and token of the interaction.
-     * @param resolved Target and user found for the timer.
      */
     private rebuildInteraction(
         timer: Timer,
@@ -247,8 +235,6 @@ export class TimerRunner {
 
     /**
      * Resolves the original message, its channel or the guild, in this order. Without any of them the target is empty.
-     * @param timer Timer to rebuild the target for.
-     * @param guild Guild where the timer was scheduled, if available.
      * @param optional Wrapper for requests that may fail without stopping the run.
      */
     private async resolveTarget(timer: Timer, guild: Guild | undefined, optional: Optional): Promise<ITargetResult> {

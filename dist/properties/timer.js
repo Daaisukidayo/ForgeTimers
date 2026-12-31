@@ -30,40 +30,23 @@ var TimerProperty;
     TimerProperty["config"] = "config";
     TimerProperty["data"] = "data";
 })(TimerProperty || (exports.TimerProperty = TimerProperty = {}));
-/**
- * Serializes objects as JSON to avoid returning `[object Object]`.
- * @param value Value to check.
- */
+/** Whether a value needs JSON to keep its structure when it is returned as text. */
 function isStructured(value) {
     return typeof value === "object" && value !== null;
 }
-/**
- * Returns a timer property as JSON for objects or plain text for other values.
- * @param fn Native function returning the property.
- * @param timer Timer to read.
- * @param property Property to return.
- */
+/** Returns a timer property as JSON for objects or plain text for other values. */
 function answer(fn, timer, property) {
     const value = exports.TimerProperties[property](timer);
     return isStructured(value) ? fn.successJSON(value) : fn.success(value);
 }
-/**
- * Converts a timer property to text for filter comparisons.
- * @param timer Timer to read.
- * @param property Property to read.
- */
+/** Converts a timer property to text for filter comparisons. */
 function textOf(timer, property) {
     const value = exports.TimerProperties[property](timer);
     if (value === null || value === undefined)
         return "";
     return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
-/**
- * Parses alternating property names and filter values.
- * @param fn Native function processing the filters.
- * @param filters Property names followed by their expected values.
- * @returns Parsed pairs or a validation error.
- */
+/** Parses alternating property names and filter values. Returns the pairs or a validation error. */
 function readFilters(fn, filters) {
     const pairs = [];
     for (let i = 0; i < filters.length; i += 2) {
@@ -79,11 +62,6 @@ function readFilters(fn, filters) {
     }
     return { ok: true, pairs };
 }
-/**
- * Whether a timer matches every pair.
- * @param timer Timer to check.
- * @param pairs Required property values.
- */
 function matches(timer, pairs) {
     return pairs.every(([named, wanted]) => textOf(timer, named) === wanted);
 }

@@ -22,7 +22,6 @@ async function withinDeadline(request, deadline) {
 }
 /**
  * Runs a request on the lowest shard of this manager. A partial `shardList` can leave out shard 0.
- * @param shard Shard client of this process.
  * @param local Handles the request if this process hosts the lowest shard.
  * @param remote Sends the request to the specified shard.
  */
@@ -56,7 +55,7 @@ class TimerCoordinator {
         this.client = client;
         this.local = local;
     }
-    /** Serialize starts by ID on the lowest shard while keeping callbacks on the originating shard. */
+    /** Serializes starts by ID on the lowest shard while keeping callbacks on the originating shard. */
     async coordinateStart(timer, transfer, isCurrent, startLocal) {
         const start = async (deadline) => {
             if (!isCurrent())

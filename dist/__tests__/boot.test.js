@@ -21,7 +21,6 @@ function blockForgeDB() {
         require("node:module")._resolveFilename = resolve;
     };
 }
-/** Runs `fn` with an unavailable storage dependency. */
 async function withoutForgeDB(fn) {
     const restore = blockForgeDB();
     const harness = (0, harness_1.attach)(new __1.ForgeTimers());

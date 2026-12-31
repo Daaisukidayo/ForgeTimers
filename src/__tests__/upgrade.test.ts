@@ -23,9 +23,6 @@ const cutName = (store: unknown, name: string) => {
     ])
 }
 
-/**
- * Tests upgrades from an existing database with fewer columns.
- */
 describe("opening a database an older build left behind", () => {
     it("adds the columns it is missing, and keeps the rows", async () => {
         const store = await Database.use("forgedb")

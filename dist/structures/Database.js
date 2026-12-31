@@ -360,27 +360,17 @@ const INSTALL = {
     forgedb: "@tryforge/forge.db",
     quorieldb: "@quoriel/db",
 };
-/**
- * Resolves the backend name and defaults to ForgeDB for unknown values.
- * @param storage Requested backend.
- */
+/** Resolves the backend name and defaults to ForgeDB for unknown values. */
 function backendOf(storage) {
     return storage === "quorieldb" ? "quorieldb" : "forgedb";
 }
-/**
- * Extracts the missing module name from a loading error.
- * @param err Error thrown by `require`.
- * @returns Module name or null for other errors.
- */
+/** Extracts the missing module name from a loading error. Returns null for other errors. */
 function missingModule(err) {
     if (!(err instanceof Error) || err.code !== "MODULE_NOT_FOUND")
         return null;
     return /Cannot find module '([^']+)'/.exec(err.message)?.[1] ?? null;
 }
-/**
- * Loads dependencies only for the selected backend.
- * @param storage Backend to load.
- */
+/** Loads dependencies only for the selected backend. */
 function load(storage) {
     try {
         if (backendOf(storage) === "quorieldb") {

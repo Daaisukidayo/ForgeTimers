@@ -94,11 +94,7 @@ function record(run: IRun, line: string) {
 
 /**
  * Runs the bot until it prints one of `sentinels` or exits on its own.
- * @param run Scenario that collects the output.
  * @param cwd Temporary folder shared by the two boots.
- * @param env Environment overrides for the child process.
- * @param label Phase name for the log.
- * @param sentinels Lines that end the phase.
  * @param timeout Maximum phase duration in milliseconds.
  * @param killOnMatch Stop the bot on a match instead of waiting for it to exit.
  */
@@ -188,11 +184,7 @@ function phase(
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/**
- * Schedules on one boot and checks on the next.
- * @param scenario Scenario to run in its own temporary folder.
- * @returns Whether the scenario passed.
- */
+/** Schedules on one boot and checks on the next. Returns whether the scenario passed. */
 async function check(scenario: IScenario) {
     const run: IRun = {
         label: scenario.label,
@@ -254,7 +246,6 @@ async function runScenario(run: IRun, scenario: IScenario, folder: string) {
     record(run, grey(run.status))
     await wait(DOWNTIME)
 
-    // Migrate before restoration when the backend changes
     const moving = scenario.seed !== scenario.verify
     const env: Record<string, string> = { SMOKE_STORAGE: scenario.verify }
     if (moving) env.SMOKE_MIGRATE_FROM = scenario.seed
@@ -268,7 +259,6 @@ async function runScenario(run: IRun, scenario: IScenario, folder: string) {
 }
 
 async function main() {
-    // Run every scenario unless SMOKE_ONLY selects some
     const only = process.env.SMOKE_ONLY?.split(",")
         .map((id) => id.trim())
         .filter(Boolean)

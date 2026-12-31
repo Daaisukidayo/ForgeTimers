@@ -26,7 +26,7 @@ export declare class TimersManager {
      */
     start(timer: Timer, run: () => Promise<string | void>, remote?: "callback" | "stored"): Promise<Timer>;
     private createLocalTimer;
-    /** Cancels the local schedule and keeps the stored record. Use stop to delete it. */
+    /** Cancels the local schedule and keeps the stored record. Use `stop` to delete it. */
     clear(kind: TimerKind, name: string): boolean;
     /** Returns the local handle map for a timer kind. */
     mapOf(kind: TimerKind): Map<string, NodeJS.Timeout> | undefined;
@@ -48,7 +48,6 @@ export declare class TimersManager {
     private isReplaced;
     /**
      * Saves a changed timer and updates its schedule.
-     * @param timer Changed timer.
      * @param operation Operation name for the warning if the timer cannot run. Omit to skip this check for a pause.
      * @returns Whether the change was saved.
      */
@@ -133,7 +132,6 @@ export declare class TimersManager {
     /**
      * Creates a runner or logs a warning and returns null if the timer cannot run.
      * Records from a newer version return null without a warning.
-     * @param timer Timer to build a runner for.
      * @param operation Operation name for the warning.
      */
     private resolveRunner;

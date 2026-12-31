@@ -9,11 +9,7 @@ type OverrideArgs = { [K in keyof ITimerOverrides]: ITimerOverrides[K] | null | 
 const given = (config: OverrideArgs | IStoredOverrides) =>
     Object.entries(config).filter(([, value]) => value !== undefined && value !== null && value !== "")
 
-/**
- * Collects explicitly supplied timer options.
- * @param passed Arguments that can override timer options.
- * @returns Overrides to store or null if none were supplied.
- */
+/** Collects explicitly supplied timer options. Returns null if there are none. */
 export function overridesOf(passed: OverrideArgs): IStoredOverrides | null {
     const named = given(passed)
     if (!named.length) return null
@@ -25,10 +21,7 @@ export function overridesOf(passed: OverrideArgs): IStoredOverrides | null {
     return stored
 }
 
-/**
- * Decodes overrides stored by {@link overridesOf}.
- * @param stored Overrides as stored.
- */
+/** Decodes overrides stored by {@link overridesOf}. */
 export function readOverrides(stored: IStoredOverrides): ITimerOverrides {
     const config: ITimerOverrides = Object.fromEntries(given(stored))
     if (stored.restoredTicksLimit === INFINITY) config.restoredTicksLimit = Infinity

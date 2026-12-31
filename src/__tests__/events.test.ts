@@ -59,9 +59,7 @@ describe("startup finishing", () => {
             code: "$testMark[ready:$eventData[restored]:$eventData[dropped]]",
         })
 
-        // Within the one-second limit
         await overdue("kept")
-        // One hour overdue
         await persist(
             new Timer({ name: "stale", kind: TimerKind.timeout, code: "x", duration: 3_600_000, channelID: "chan-1" }),
             Date.now() - 3_600_000

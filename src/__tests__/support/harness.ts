@@ -84,7 +84,6 @@ let seeded = false
 
 export const marks: string[] = []
 
-/** Waits for the condition to become true. */
 export async function waitFor(condition: () => boolean | Promise<boolean>, timeout = 5000) {
     const deadline = Date.now() + timeout
 
@@ -143,7 +142,7 @@ function registerMark() {
     )
 }
 
-/** ForgeDB leaves this interval active after disconnect. Unref it to allow the test process to exit. */
+/** Delay of a timeout that ForgeDB's `waitForConfig` never clears. Without `unref`, the process would wait for it. */
 const FORGE_DB_WATCHDOG = 10_000
 
 const realSetTimeout = globalThis.setTimeout
@@ -201,7 +200,6 @@ export function attach(ext: ForgeTimers, extensions = ["forge.db", "QuorielDB"])
             users.clear()
             members.clear()
 
-            // Prevent channel lookups from resolving data from the previous test
             channels.clear()
             channels.set("chan-1", { id: "chan-1" })
 

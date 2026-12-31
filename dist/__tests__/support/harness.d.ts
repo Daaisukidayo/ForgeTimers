@@ -54,7 +54,6 @@ export interface ITestClient {
     reset(): void;
 }
 export declare const marks: string[];
-/** Waits for the condition to become true. */
 export declare function waitFor(condition: () => boolean | Promise<boolean>, timeout?: number): Promise<boolean>;
 /** Creates a minimal client for extension tests without running `boot()`. */
 export declare function attach(ext: ForgeTimers, extensions?: string[]): ITestClient;

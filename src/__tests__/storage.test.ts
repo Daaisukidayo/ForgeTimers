@@ -15,9 +15,7 @@ function watching(ext: ForgeTimers, event: TimerEvent) {
     return seen
 }
 
-/**
- * Test missing dependencies first. Once ForgeDBStore is cached, blocking ForgeDB has no effect.
- */
+// Test missing dependencies first. Once ForgeDBStore is cached, blocking ForgeDB has no effect
 describe("the storage being opened", () => {
     it("reports one it could not open, and why", async () => {
         const resolve = require("node:module")._resolveFilename

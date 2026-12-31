@@ -91,7 +91,6 @@ export class QuorielDBStore implements ITimerStore {
                 this.handle.putSync(key, { ...timer })
             })
         }
-        // LMDB preserves the original object structure
         await this.db.putRecord(QUORIEL_TYPE, key, { ...timer })
     }
 

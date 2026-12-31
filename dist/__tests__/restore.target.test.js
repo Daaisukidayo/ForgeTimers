@@ -315,7 +315,7 @@ const stored = (kind, duration, dueIn, name = "n") => (0, harness_1.persist)(new
         });
     });
     (0, node_test_1.it)("is fetched again and becomes the target", async () => {
-        // The scheduling user's message identifies the original prefix command target
+        // As with a prefix command, the scheduling user wrote the message
         await withMessage("msg-1", "$testMark[$authorID]", "author-1");
         await harness.ready();
         await (0, harness_1.waitFor)(() => harness_1.marks.length > 0);

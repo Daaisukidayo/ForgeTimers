@@ -1,5 +1,5 @@
 import { Timer, TimerKind } from "../Timer";
-/** Number of records deleted, used by `stop` to detect a successful deletion. */
+/** Number of records deleted. */
 export interface IDeleteResult {
     affected: number;
 }
@@ -27,7 +27,7 @@ export interface ITimerStore {
     saveDeadline?(timer: Timer): Promise<boolean>;
     /** Deletes one record if it matches the optional snapshot or creation time. */
     delete(kind: TimerKind, name: string, expected?: Timer | number): Promise<IDeleteResult>;
-    /** Restores the previous record only while the expired start still owns the stored snapshot. */
+    /** Replaces the record with `previous` only if it still matches `expected`. Returns whether it was replaced. */
     restoreIfUnchanged?(expected: Timer, previous: Timer): Promise<boolean>;
     /** Waits until completed writes can survive a power failure. */
     flush?(): Promise<void>;

@@ -14,7 +14,10 @@ export interface IPersistedVars {
     localFunctions?: Record<string, IPersistedLocalFunction>;
     interaction?: IPersistedInteraction;
 }
-/** Version 0 used plain JSON. Version 1 tags dates, maps, sets, regular expressions and big integers and skips individual unsupported values. */
+/**
+ * Version 0 used plain JSON. Version 1 tags dates, maps, sets, regular expressions and big integers
+ * and skips individual unsupported values.
+ */
 export declare const VARS_SCHEMA_VERSION = 1;
 /**
  * Serializes timer variables for restoration after a restart.

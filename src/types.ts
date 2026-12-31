@@ -97,7 +97,7 @@ export enum TimerEvent {
     /** A stored timer was restored at startup. Read its delay with `$eventData[overdueBy]`. */
     timerRestore = "timerRestore",
 
-    /** A stored timer was discarded without running. Read the reason with `$eventData[dropReason]`. */
+    /** A stored timer was discarded instead of running. Read the reason with `$eventData[dropReason]`. */
     timerDrop = "timerDrop",
 
     /**
@@ -144,7 +144,7 @@ export type ITimerEvents = Record<TimerEventName, [payload: ITimerEventPayload]>
  * Additional properties available through `$eventData`.
  */
 export interface ITimerEventData {
-    /** Reason the timer was discarded without running. */
+    /** Reason the timer was discarded instead of running. */
     dropReason?: string
 
     /** Why storage setup, migration or the startup read failed. */

@@ -104,7 +104,7 @@ export class TimersManager {
         this.scheduler.emitEvent(TimerEvent.timerStart, timer)
     }
 
-    /** Cancels the local schedule and keeps the stored record. Use stop to delete it. */
+    /** Cancels the local schedule and keeps the stored record. Use `stop` to delete it. */
     public clear(kind: TimerKind, name: string) {
         return this.scheduler.clear(kind, name)
     }
@@ -161,7 +161,6 @@ export class TimersManager {
 
     /**
      * Saves a changed timer and updates its schedule.
-     * @param timer Changed timer.
      * @param operation Operation name for the warning if the timer cannot run. Omit to skip this check for a pause.
      * @returns Whether the change was saved.
      */
@@ -296,8 +295,8 @@ export class TimersManager {
             return {
                 // A failed read leaves `current` undefined
                 stored: (canceled && live) || (current === undefined && cleared ? active : current),
-                // Preserve the stored timer for the cancellation event even if deletion fails
-                // Another manager can replace the record after the filters matched it
+                // The event needs the stored timer even if the deletion fails. Another manager can replace the record
+                // after the filters matched it
                 result: await Database.delete(kind, name, filters && current?.timestamp).catch(Logger.error),
             }
         })
@@ -519,7 +518,6 @@ export class TimersManager {
     /**
      * Creates a runner or logs a warning and returns null if the timer cannot run.
      * Records from a newer version return null without a warning.
-     * @param timer Timer to build a runner for.
      * @param operation Operation name for the warning.
      */
     private resolveRunner(timer: Timer, operation: string) {

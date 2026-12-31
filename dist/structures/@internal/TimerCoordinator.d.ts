@@ -5,7 +5,6 @@ import { Timer, type TimerKind } from "../Timer";
 export declare function withinDeadline<T>(request: Promise<T>, deadline: number): Promise<T>;
 /**
  * Runs a request on the lowest shard of this manager. A partial `shardList` can leave out shard 0.
- * @param shard Shard client of this process.
  * @param local Handles the request if this process hosts the lowest shard.
  * @param remote Sends the request to the specified shard.
  */
@@ -64,7 +63,7 @@ export declare class TimerCoordinator {
     private wiping?;
     private requestTimeout;
     constructor(client: ForgeClient, local: LocalTimers);
-    /** Serialize starts by ID on the lowest shard while keeping callbacks on the originating shard. */
+    /** Serializes starts by ID on the lowest shard while keeping callbacks on the originating shard. */
     coordinateStart(timer: Timer, transfer: boolean, isCurrent: () => boolean, startLocal: (deadline: number, saved: boolean) => Promise<void>): Promise<void>;
     private hostsGuild;
     activateTransfer({ origin, token }: Transfer, deadline: number): Promise<boolean>;

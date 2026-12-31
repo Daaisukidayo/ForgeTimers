@@ -32,7 +32,6 @@ function blockForgeDB() {
     }
 }
 
-/** Runs `fn` with an unavailable storage dependency. */
 async function withoutForgeDB(fn: (harness: ITestClient) => Promise<void>) {
     const restore = blockForgeDB()
     const harness = attach(new ForgeTimers())

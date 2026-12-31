@@ -12,8 +12,6 @@ const PersistedVars_1 = require("../structures/PersistedVars");
 const longTimers_1 = require("./longTimers");
 /**
  * Returns a scheduling error or null if the timer can be scheduled.
- * @param fn The scheduling native.
- * @param ctx Context of the scheduling call.
  * @param code Code field with raw text available since ForgeScript 2.7.0.
  */
 function schedulingError(fn, ctx, code) {
@@ -21,16 +19,11 @@ function schedulingError(fn, ctx, code) {
         return null;
     return fn.error(forgescript_1.ErrorType.UnsupportedExtensionVersion, ForgeTimers_1.ForgeTimers.of(ctx.client).name, ctx.client.version);
 }
-/**
- * Checks that the timer name fits the storage key for its kind.
- */
+/** Checks that the timer name fits the storage key for its kind. */
 function nameFits(kind) {
     return (name) => name.length <= Timer_1.Timer.maxNameLength(kind);
 }
-/**
- * Captures the scheduling context shared by all timer kinds.
- * @param ctx Context of the scheduling call.
- */
+/** Captures the scheduling context shared by all timer kinds. */
 function originOf(ctx) {
     return {
         path: ctx.cmd?.data.path ?? null,

@@ -83,7 +83,6 @@ class QuorielDBStore {
                 this.handle.putSync(key, { ...timer });
             });
         }
-        // LMDB preserves the original object structure
         await this.db.putRecord(exports.QUORIEL_TYPE, key, { ...timer });
     }
     saveDeadline({ id, timestamp, fireAt }) {

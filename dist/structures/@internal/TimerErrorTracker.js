@@ -4,17 +4,14 @@ exports.errorState = void 0;
 exports.watchField = watchField;
 const node_async_hooks_1 = require("node:async_hooks");
 exports.errorState = Symbol("timerError");
-/** Tracks errors from `$async` separately for each timer, including nested timers. */
+/** Error state of the timer whose `$async` code is running. Timers scheduled by that code have their own. */
 const background = new node_async_hooks_1.AsyncLocalStorage();
-/** A cached function copy records errors on the active context. */
+/** Maps each function to a copy that records errors on the context running it, so all timers can share the copy. */
 const trackedFunctions = new WeakMap();
 function watchField(field) {
     return { ...field, functions: field.functions.map(watchFunction) };
 }
-/**
- * Copies the function and its nested calls to capture errors that stop execution.
- * @param fn Original function to copy.
- */
+/** Copies the function and its nested calls to capture errors that stop execution. */
 function watchFunction(fn) {
     const known = trackedFunctions.get(fn);
     if (known)
@@ -32,7 +29,6 @@ function watchFunction(fn) {
                 // Asynchronous calls do not affect the parent execution result
                 if (background.getStore() === state)
                     return;
-                // Ignore errors from silent functions
                 state.message = err instanceof Error && !fn.data.silent ? err.message : undefined;
             };
             // Execution can continue after a catch branch handles an error

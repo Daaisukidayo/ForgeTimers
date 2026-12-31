@@ -51,9 +51,7 @@ export declare const TIMEOUT_CODE = "$smokeReport[timeout]$let[sent;$sendMessage
 export declare const SEED_CODE: string;
 /** Code of the stand-in button press. Its timer is due during the downtime, so the second startup has to reply. */
 export declare const PRESS_CODE: string;
-/**
- * Checks the paused state after restart before testing whether the timer resumes.
- */
+/** Checks the paused state after restart before testing whether the timer resumes. */
 export declare const VERIFY_CODE: string;
 /** Builds the command code that reports an event with its timer's name. */
 export declare const eventCode: (event: string) => string;

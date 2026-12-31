@@ -13,7 +13,7 @@ const Logger_1 = require("../structures/@internal/Logger");
     harness_1.marks.length = 0;
     await harness_1.Database.wipe().catch(() => undefined);
 });
-/** Captures configuration diagnostics and the results of restoring stored timers. */
+/** Starts an extension and restores the timers that `seed` stores. `said` holds the warnings logged while it opened. */
 async function boots(options, seed = async () => undefined) {
     const said = [];
     const warn = Logger_1.Logger.warn;

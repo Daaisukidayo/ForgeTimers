@@ -12,7 +12,7 @@ beforeEach(async () => {
     await Database.wipe().catch(() => undefined)
 })
 
-/** Captures configuration diagnostics and the results of restoring stored timers. */
+/** Starts an extension and restores the timers that `seed` stores. `said` holds the warnings logged while it opened. */
 async function boots(
     options: IForgeTimersOptions,
     seed: (harness: ITestClient) => Promise<void> = async () => undefined

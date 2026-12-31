@@ -6,11 +6,7 @@ exports.readOverrides = readOverrides;
 const INFINITY = "Infinity";
 /** Blank arguments are empty strings. Omitted arguments are null. */
 const given = (config) => Object.entries(config).filter(([, value]) => value !== undefined && value !== null && value !== "");
-/**
- * Collects explicitly supplied timer options.
- * @param passed Arguments that can override timer options.
- * @returns Overrides to store or null if none were supplied.
- */
+/** Collects explicitly supplied timer options. Returns null if there are none. */
 function overridesOf(passed) {
     const named = given(passed);
     if (!named.length)
@@ -22,10 +18,7 @@ function overridesOf(passed) {
         stored.maxOverdue = INFINITY;
     return stored;
 }
-/**
- * Decodes overrides stored by {@link overridesOf}.
- * @param stored Overrides as stored.
- */
+/** Decodes overrides stored by {@link overridesOf}. */
 function readOverrides(stored) {
     const config = Object.fromEntries(given(stored));
     if (stored.restoredTicksLimit === INFINITY)

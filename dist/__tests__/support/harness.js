@@ -49,7 +49,6 @@ function connectionFor(target) {
 }
 let seeded = false;
 exports.marks = [];
-/** Waits for the condition to become true. */
 async function waitFor(condition, timeout = 5000) {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
@@ -98,7 +97,7 @@ function registerMark() {
         },
     }));
 }
-/** ForgeDB leaves this interval active after disconnect. Unref it to allow the test process to exit. */
+/** Delay of a timeout that ForgeDB's `waitForConfig` never clears. Without `unref`, the process would wait for it. */
 const FORGE_DB_WATCHDOG = 10_000;
 const realSetTimeout = globalThis.setTimeout;
 globalThis.setTimeout = ((handler, ms, ...rest) => {
@@ -152,7 +151,6 @@ function attach(ext, extensions = ["forge.db", "QuorielDB"]) {
             guilds.clear();
             users.clear();
             members.clear();
-            // Prevent channel lookups from resolving data from the previous test
             channels.clear();
             channels.set("chan-1", { id: "chan-1" });
             ext.options.timeoutConfig = structuredClone(booted.timeoutConfig);

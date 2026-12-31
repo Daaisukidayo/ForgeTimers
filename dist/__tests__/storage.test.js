@@ -16,9 +16,7 @@ function watching(ext, event) {
     ext.emitter.on(event, (payload) => seen.push(payload));
     return seen;
 }
-/**
- * Test missing dependencies first. Once ForgeDBStore is cached, blocking ForgeDB has no effect.
- */
+// Test missing dependencies first. Once ForgeDBStore is cached, blocking ForgeDB has no effect
 (0, node_test_1.describe)("the storage being opened", () => {
     (0, node_test_1.it)("reports one it could not open, and why", async () => {
         const resolve = require("node:module")._resolveFilename;

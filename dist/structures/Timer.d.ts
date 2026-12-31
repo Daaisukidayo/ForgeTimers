@@ -226,8 +226,7 @@ export declare class Timer implements ITimer {
      */
     isPaused(): boolean;
     /**
-     * Restores a timer from a plain record and maps the legacy `hostID` field from versions before 2.0.0 to `authorID`.
-     * @param data Row to rebuild.
+     * Rebuilds a timer from a plain record and maps the legacy `hostID` field from versions before 2.0.0 to `authorID`.
      */
     static from(data: ITimer): Timer;
     /**
@@ -261,7 +260,7 @@ export declare class Timer implements ITimer {
      */
     missedTicks(limit?: number): number;
     /**
-     * Schedules the next cron match or starts a full delay from now after a skipped tick.
+     * Moves the deadline to the next cron match or, for other timers, to a full delay from now.
      */
     scheduleNext(): this;
     /**

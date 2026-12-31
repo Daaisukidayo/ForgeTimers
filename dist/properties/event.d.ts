@@ -2,9 +2,9 @@
  * Additional properties available through `$eventData`.
  */
 export declare enum TimerEventProperty {
-    /** Reason the timer was discarded without running. */
+    /** Reason the timer was discarded instead of running. */
     dropReason = "dropReason",
-    /** Reason storage setup or migration failed. */
+    /** Why storage setup, migration or the startup read failed. */
     failReason = "failReason",
     /** Error that stopped timer execution. */
     errorMessage = "errorMessage",

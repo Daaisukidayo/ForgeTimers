@@ -86,7 +86,6 @@ class TimerScheduler {
     /**
      * Serializes writes for each timer in request order.
      * This prevents a delayed tick from overwriting a pause.
-     * @param write Operation to run after previous writes complete.
      */
     queueWrite(kind, name, write) {
         const key = Timer_1.Timer.idOf(kind, name);
@@ -99,15 +98,11 @@ class TimerScheduler {
         });
         return next;
     }
-    /**
-     * Pending writes to await before reading the stored timer.
-     */
     waitForPendingWrites(kind, name) {
         return this.writes.get(Timer_1.Timer.idOf(kind, name)) ?? Promise.resolve();
     }
     /**
      * Queues persistence and scheduling together. A new timer can run in memory if the write fails.
-     * @param timer Timer to write.
      * @param run Timer callback, or null when the calling shard will arm the replacement.
      * @param deadline Shard request deadline in Unix milliseconds.
      * @param claim Expected owner of a cross-shard replacement.
@@ -159,7 +154,6 @@ class TimerScheduler {
                     }
                 }
                 if (replacing || Date.now() >= deadline) {
-                    // A failed acknowledgement can still mean the database committed the write
                     if (previous !== undefined)
                         await this.undoStart(timer, previous);
                     throw error;
@@ -244,7 +238,6 @@ class TimerScheduler {
     /**
      * Skips the tick update if another operation has replaced the timer.
      * Cancels a sharded timer if another manager has deleted or replaced its record.
-     * @param timer Timer to write.
      * @param owns Claim check evaluated when the queued write starts.
      */
     saveClaimedTimer(timer, owns) {
@@ -260,9 +253,8 @@ class TimerScheduler {
         }).catch(Logger_1.Logger.error);
     }
     /**
-     * Queues deletion of a timer that is not restored when storage is available.
-     * @param timer Timer to delete.
-     * @returns Whether the record was deleted. False if a new timer has taken the name.
+     * Queues deletion of a record that startup discards instead of restoring.
+     * @returns Whether the record was deleted. It stays if a new timer has taken the name.
      */
     deleteStoredTimer(timer) {
         return this.queueWrite(timer.kind, timer.name, async () => {
@@ -290,12 +282,7 @@ class TimerScheduler {
             return false;
         }
     }
-    /**
-     * Runs a timeout once. Blocks pause and reschedule requests during execution to prevent duplicate runs.
-     * @param timer Timeout that fires.
-     * @param run Timer callback.
-     * @param owns Checks whether the claim is still valid.
-     */
+    /** Runs a timeout once. Rejects pause, reschedule and extend requests meanwhile to prevent duplicate runs. */
     async runTimeout(timer, run, owns) {
         const stored = await this.isStored(timer);
         if (!owns())
@@ -331,7 +318,6 @@ class TimerScheduler {
     }
     /**
      * Emits the event if it has listeners. Logs errors from synchronous listeners without rethrowing them.
-     * @param name Event to emit.
      * @param timer For `$timerData` and `$newTimer`.
      * @param event Extras for `$eventData`.
      * @param previous For `$oldTimer`.
@@ -342,26 +328,18 @@ class TimerScheduler {
         // The next tick may update the timer while a listener awaits
         (0, emitSafely_1.emitSafely)(this.timers.emitter, name, { timer: this.createSnapshot(timer), event, previous });
     }
-    /**
-     * Reports the error that stopped execution through `timerError`.
-     * @param timer Timer whose code ran.
-     * @param outcome Execution result.
-     */
     emitTimerError(timer, { failure }) {
         if (failure !== undefined)
             this.emitEvent(types_1.TimerEvent.timerError, timer, { errorMessage: failure });
     }
-    /**
-     * Creates an event snapshot independent of subsequent timer updates.
-     * @param timer Timer to copy.
-     */
+    /** Creates an event snapshot independent of subsequent timer updates. */
     createSnapshot(timer) {
         return Timer_1.Timer.from(structuredClone(timer));
     }
     /**
-     * Emits `timerCancel` with the stored timer or its identity if only a local schedule existed.
+     * Emits `timerCancel` with the canceled timer, or only with its kind and name if its record is gone.
      * @param wasLive Whether to report a local timer even if its record is missing.
-     * @param stored Previously stored timer.
+     * @param stored Canceled timer from storage or memory.
      */
     emitTimerCancel(kind, name, wasLive, stored) {
         if (stored)
@@ -370,17 +348,12 @@ class TimerScheduler {
             (0, emitSafely_1.emitSafely)(this.timers.emitter, types_1.TimerEvent.timerCancel, { timer: Timer_1.Timer.stub(kind, name) });
         }
     }
-    /**
-     * Checks for listeners before reading or copying event data.
-     * @param name Event to check.
-     */
     hasEventListeners(name) {
         return this.timers.emitter.listenerCount(name) > 0;
     }
     /**
      * Reserves the timer name during restoration before scheduling the next run.
      * Releases the claim even if restoration fails.
-     * @param task Operation that receives the claim check.
      */
     reserveReplay(timer, task) {
         const { kind, name } = timer;
@@ -442,7 +415,6 @@ class TimerScheduler {
     }
     /**
      * Applies a saved change to the schedule. A paused timer keeps only its callback.
-     * @param timer Changed timer.
      * @param current Callback to keep, if any.
      */
     updateSchedule(timer, current) {
@@ -527,7 +499,6 @@ class TimerScheduler {
      * Tracks the current timeout chunk so `clear` can cancel it.
      * Logs callback errors without changing the schedule.
      * @param delay Wait in ms.
-     * @param fn Tick body.
      */
     armTimeout(kind, name, delay, fn) {
         const map = this.mapOf(kind);
@@ -542,11 +513,6 @@ class TimerScheduler {
         };
         (0, longTimers_1.setLongTimeout)(delay, guarded, (handle) => map?.set(name, handle));
     }
-    /**
-     * Claims the name and schedules by kind.
-     * @param timer Timer to arm.
-     * @param run Timer callback.
-     */
     scheduleTimer(timer, run) {
         const owns = this.acquireClaim(timer);
         this.runs.set(timer.id, { timer, run });
@@ -560,24 +526,14 @@ class TimerScheduler {
                 return this.warnInvalidTimerKind(timer.kind, timer.name);
         }
     }
-    /**
-     * Schedules a timeout while its claim is valid. A skipped execution keeps the stored record.
-     * @param timer Timeout to schedule.
-     * @param run Timer callback.
-     * @param owns Checks whether the claim is still valid.
-     */
+    /** Schedules a timeout that runs only if its claim is still valid. A skipped run keeps the stored record. */
     scheduleTimeout(timer, run, owns) {
         this.armTimeout(timer.kind, timer.name, timer.timeLeft(), async () => {
             if (owns())
                 await this.runTimeout(timer, run, owns);
         });
     }
-    /**
-     * Saves the next deadline and reschedules before execution. Stops if the claim expires during the write.
-     * @param timer Interval or cron to schedule.
-     * @param run Callback for each tick.
-     * @param owns Checks whether the claim is still valid.
-     */
+    /** Saves the next deadline and reschedules before execution. Stops if the claim expires during the write. */
     scheduleRepeatingTimer(timer, run, owns) {
         this.armTimeout(timer.kind, timer.name, timer.timeLeft(), async () => {
             if (!owns())
@@ -598,10 +554,7 @@ class TimerScheduler {
                 this.emitEvent(types_1.TimerEvent.timerFire, fired, undefined, previous);
         });
     }
-    /**
-     * Warns and skips unknown timer kinds from newer schemas.
-     * @param kind Unsupported timer kind.
-     */
+    /** Warns and skips unknown timer kinds from newer schemas. */
     warnInvalidTimerKind(kind, name) {
         Logger_1.Logger.warn(`Skipping timer "${name}": unsupported kind "${kind}"`);
     }

@@ -4,10 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, describe, it } from "node:test"
 
-/** Optional packages required by each storage backend. */
 const BACKEND_PACKAGES = ["typeorm", "reflect-metadata", "@tryforge/forge.db", "@quoriel/db"]
 
-/** Returns false for packages that cannot be resolved. */
 const loaded = (pkg: string) => {
     try {
         return !!require.cache[require.resolve(pkg)]
@@ -88,7 +86,6 @@ describe("what importing the package costs", () => {
         const quoriel = await import("../structures/stores/QuorielDBStore")
         const forge = await import("../structures/stores/ForgeDBStore")
 
-        // Check that the loader still resolves both exported class names
         assert.equal(typeof quoriel.QuorielDBStore, "function", "QuorielDBStore is what load() constructs")
         assert.equal(typeof forge.ForgeDBStore, "function", "ForgeDBStore is what load() constructs")
     })

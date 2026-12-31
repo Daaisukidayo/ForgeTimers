@@ -56,7 +56,6 @@ let harness;
         };
         const event = read("old=");
         const own = read("data=");
-        // Preserve the array instead of joining its elements into a string
         for (const [who, raw] of [
             ["$oldTimer", event.old],
             ["$newTimer", event.new],
@@ -64,7 +63,6 @@ let harness;
         ]) {
             strict_1.default.deepEqual(JSON.parse(raw), ["first", "second"], `${who} flattened the arguments`);
         }
-        // Missing properties should produce an empty value
         strict_1.default.equal(event.cron, "", "$timerData spelled a missing property out as null in an event");
         strict_1.default.equal(own.none, "", "$timerData spelled a missing property out as null in a timer's own code");
     });

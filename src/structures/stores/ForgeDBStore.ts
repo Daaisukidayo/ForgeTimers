@@ -6,7 +6,7 @@ import type { IDeleteResult } from "./ITimerStore"
 import type { IForgeDBStore } from "./IForgeDBStore"
 import { Logger } from "../@internal/Logger"
 
-/** Unix timestamps in milliseconds exceed the 32-bit integer range in MySQL and PostgreSQL. */
+/** Timestamps in milliseconds need bigint columns, which the MySQL and PostgreSQL drivers return as strings. */
 const numeric = {
     to: (value?: number) => value,
     from: (value?: string | number | null) => (value === null || value === undefined ? value : Number(value)),
@@ -257,7 +257,7 @@ export class ForgeDBStore extends DataBaseManager implements IForgeDBStore {
             return result.acknowledged && result.deletedCount === 1
         }
         if (this.type !== "mysql" && this.type !== "postgres") {
-            // SQLite connections can share a transaction, so match the snapshot in the write itself
+            // On SQLite, a transaction would also hold writes of other timers, so the write itself compares the record
             const repo = this.source.getRepository(Timer)
             const query = previous
                 ? repo
@@ -281,7 +281,7 @@ export class ForgeDBStore extends DataBaseManager implements IForgeDBStore {
     }
 
     public async flush() {
-        // Only SQLite in write-ahead mode delays this until the next checkpoint
+        // Only better-sqlite3 in write-ahead mode leaves completed writes unsynced until the next checkpoint
         if (this.source.options.type === "better-sqlite3") await this.source.query("PRAGMA wal_checkpoint(FULL)")
     }
 

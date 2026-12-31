@@ -43,7 +43,6 @@ describe("ownership across processes", () => {
     })
 
     it("takes only the guilds its own shards own, even if they are not in cache", async () => {
-        // Use Discord's shard calculation for each guild ID
         const ours = "1234567890123456789"
         const mine = ShardClientUtil.shardIdForGuildId(ours, 4)
 
@@ -128,7 +127,6 @@ describe("a timer belonging to no guild", () => {
     })
 
     it("is left alone on every other shard", async () => {
-        // Prevent duplicate execution across shards
         harness.client.shard = { ids: [1] }
         await guildless()
         await harness.ready()

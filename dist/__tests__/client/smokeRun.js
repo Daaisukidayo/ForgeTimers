@@ -45,11 +45,7 @@ function record(run, line) {
 }
 /**
  * Runs the bot until it prints one of `sentinels` or exits on its own.
- * @param run Scenario that collects the output.
  * @param cwd Temporary folder shared by the two boots.
- * @param env Environment overrides for the child process.
- * @param label Phase name for the log.
- * @param sentinels Lines that end the phase.
  * @param timeout Maximum phase duration in milliseconds.
  * @param killOnMatch Stop the bot on a match instead of waiting for it to exit.
  */
@@ -123,11 +119,7 @@ function phase(run, cwd, env, label, sentinels, timeout, killOnMatch) {
     });
 }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-/**
- * Schedules on one boot and checks on the next.
- * @param scenario Scenario to run in its own temporary folder.
- * @returns Whether the scenario passed.
- */
+/** Schedules on one boot and checks on the next. Returns whether the scenario passed. */
 async function check(scenario) {
     const run = {
         label: scenario.label,
@@ -186,7 +178,6 @@ async function runScenario(run, scenario, folder) {
     run.status = `staying down ${Math.round(smoke_1.DOWNTIME / 1000)}s`;
     record(run, (0, smoke_1.grey)(run.status));
     await wait(smoke_1.DOWNTIME);
-    // Migrate before restoration when the backend changes
     const moving = scenario.seed !== scenario.verify;
     const env = { SMOKE_STORAGE: scenario.verify };
     if (moving)
@@ -200,7 +191,6 @@ async function runScenario(run, scenario, folder) {
     return second.matched === smoke_1.FAIL ? "The restart check failed." : "The bot stopped before it could report.";
 }
 async function main() {
-    // Run every scenario unless SMOKE_ONLY selects some
     const only = process.env.SMOKE_ONLY?.split(",")
         .map((id) => id.trim())
         .filter(Boolean);
