@@ -420,6 +420,20 @@ describe("the reason a timer was dropped", () => {
         assert.ok(await marked(`${TimerEvent.timerDrop}:elsewhere:timeout`))
         assert.match(droppedBecause() ?? "", /not one this process is in/)
     })
+
+    it("says the bot stopped while it was running", async () => {
+        await overdue("interrupted", "$djsEval[ctx.client.timers.standDown()]")
+        await harness.ready()
+        assert.equal(droppedBecause(), undefined, `it was dropped before its run: ${droppedBecause()}`)
+
+        harness.disarm()
+        await harness.ready()
+
+        const dropped = `${TimerEvent.timerDrop}:interrupted:timeout`
+        assert.ok(await marked(dropped))
+        assert.equal(marks.filter((mark) => mark === dropped).length, 1)
+        assert.match(droppedBecause() ?? "", /stopped while it was running/)
+    })
 })
 
 describe("a cancelled timer with no record behind it", () => {

@@ -909,6 +909,22 @@ let harness;
             strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("n")));
         });
     }
+    (0, node_test_1.it)("checks the record again once a failed change is repeated", async () => {
+        await arm(harness_1.TimerKind.timeout, 60_000);
+        const manager = harness.ext.timersManager;
+        (0, harness_1.patchDatabase)("set", () => async () => {
+            (0, harness_1.patchDatabase)("get", () => async () => {
+                throw new Error("Connection lost.");
+            });
+            throw new Error("Connection lost.");
+        });
+        strict_1.default.equal(await manager.extend(harness_1.TimerKind.timeout, "n", 1000), false);
+        (0, harness_1.restoreDatabase)();
+        strict_1.default.ok(await manager.reschedule(harness_1.TimerKind.timeout, "n", 200));
+        await harness_1.Database.wipe();
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => !manager.isLive(harness_1.TimerKind.timeout, "n")), "the timer is still active");
+        strict_1.default.deepEqual(harness_1.marks, []);
+    });
     (0, node_test_1.it)("starts a timer if the coordinator's reply is lost", { timeout: 5000 }, async () => {
         const restoreTimeout = loseTurnReply();
         try {

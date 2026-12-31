@@ -3,6 +3,11 @@ import type { ForgeTimers } from "../ForgeTimers";
 import { Timer, TimerKind } from "../Timer";
 import type { Runner, IRunOutcome } from "./TimerRunner";
 import { TimerEvent, type ITimerEventData } from "../../types";
+/** A timer callback with the timer object that its code reads. */
+export interface ITimerRun {
+    timer: Timer;
+    run: Runner;
+}
 export declare class TimerScheduler {
     private readonly client;
     private readonly timers;
@@ -23,6 +28,8 @@ export declare class TimerScheduler {
     stoodDown: boolean;
     /** Current claim on each timer name. `executing` marks a running timeout and does not pass to its replacement. */
     private readonly activeClaims;
+    /** Callbacks of scheduled and paused timers. They keep interaction data that a record does not restore. */
+    private readonly runs;
     /** Most recent queued write for each timer. */
     private readonly writes;
     get revisionId(): number;
@@ -59,8 +66,8 @@ export declare class TimerScheduler {
     markUnsaved({ kind, name }: Timer): void;
     /** Restores the record from before a start. */
     private undoStart;
-    /** Checks for a schedule that a failed start must keep. A timeout that is already running has none left. */
-    private hasSchedule;
+    /** Checks for a schedule that a start replaces. A timeout that is already running has none left. */
+    hasSchedule(timer: Timer): boolean;
     /** Marks a timer that could not be saved. It can replace a timeout that is still running its code. */
     private keepInMemory;
     private readBeforeStart;
@@ -143,6 +150,14 @@ export declare class TimerScheduler {
      * Invalidates callbacks that still hold the current claim for this timer.
      */
     private releaseClaim;
+    /** Returns the callback of a scheduled or paused timer unless the record belongs to another timer. */
+    getRun({ id, timestamp }: Timer): ITimerRun | undefined;
+    /**
+     * Applies a saved change to the schedule. A paused timer keeps only its callback.
+     * @param timer Changed timer.
+     * @param current Callback to keep, if any.
+     */
+    updateSchedule(timer: Timer, current?: ITimerRun): void;
     /**
      * Returns the client's handle map for this timer kind. ForgeTimers initializes the cron map.
      */

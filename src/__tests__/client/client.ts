@@ -1,12 +1,23 @@
 import { ForgeClient, ForgeExtension, LogPriority, FunctionManager } from "@tryforge/forgescript"
 import { config } from "dotenv"
-import { Events, TextChannel } from "discord.js"
+import { ButtonInteraction, Events, InteractionType, InteractionWebhook, TextChannel } from "discord.js"
 import { ForgeTimers } from "../../index"
 import { TimerEvent } from "../../types"
 import { TimerStorage } from "../../structures"
 import { join } from "node:path"
 import { ForgeDB } from "@tryforge/forge.db"
-import { CHANNEL, eventCode, EVENT_MESSAGE_CODE, MESSAGE, readPlan, runSmoke, SEED_CODE, VERIFY_CODE } from "./smoke"
+import {
+    CHANNEL,
+    eventCode,
+    EVENT_MESSAGE_CODE,
+    MESSAGE,
+    PRESS_CODE,
+    readPlan,
+    REPLY,
+    runSmoke,
+    SEED_CODE,
+    VERIFY_CODE,
+} from "./smoke"
 config({ quiet: true })
 
 /** Enables restart checks in the interactive test client. */
@@ -50,7 +61,7 @@ const databases =
 const client = new ForgeClient({
     logLevel: LogPriority.High,
     intents: ["Guilds", "MessageContent", "GuildMessages", "DirectMessages"],
-    events: ["clientReady", "messageCreate"],
+    events: ["clientReady", "messageCreate", "interactionCreate"],
     extensions: [...databases, timer],
     mobile: true,
     prefixes: ["!", "<@$botID>"],
@@ -111,7 +122,21 @@ if (smoke) {
         })
     )
 
-    client.once(Events.ClientReady, () => void runSmoke(plan))
+    // Discord sends an interaction only after a click, so stand-ins press the button and receive the reply
+    client.commands.add({ type: Events.InteractionCreate, code: PRESS_CODE })
+    Object.assign(InteractionWebhook.prototype, { editMessage: async () => ({ id: REPLY }) })
+
+    client.once(Events.ClientReady, () => {
+        const press = Object.assign(Object.create(ButtonInteraction.prototype), {
+            client,
+            id: "1",
+            token: "smoke",
+            type: InteractionType.MessageComponent,
+            channelId: CHANNEL,
+        })
+        if (!plan) client.emit(Events.InteractionCreate, press)
+        void runSmoke(plan)
+    })
 }
 
 client.login()

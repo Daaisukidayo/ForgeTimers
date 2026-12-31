@@ -12,7 +12,8 @@ export interface IRunOutcome {
     /** The error that stopped execution, if any. */
     failure?: string;
 }
-export type Runner = (owns?: () => boolean) => Promise<IRunOutcome>;
+/** Waits for `prepare`, then calls `owns` right before the code starts and skips the run if it returns false. */
+export type Runner = (owns?: () => boolean, prepare?: () => Promise<void>) => Promise<IRunOutcome>;
 type IRunnerResult = {
     ok: true;
     run: Runner;
@@ -35,6 +36,14 @@ export declare class TimerRunner {
      * @param timer Timer about to run.
      */
     private resolveExecutionContext;
+    /**
+     * Rebuilds the interaction that scheduled a timer. ForgeScript would send its private replies to a channel target
+     * as public messages. It can only send, edit and delete replies because the record has no options or custom ID.
+     * @param timer Timer about to run.
+     * @param stored ID and token of the interaction.
+     * @param resolved Target and user found for the timer.
+     */
+    private rebuildInteraction;
     /**
      * Resolves the original message, its channel or the guild, in this order. Without any of them the target is empty.
      * @param timer Timer to rebuild the target for.

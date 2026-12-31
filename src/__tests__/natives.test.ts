@@ -1,3 +1,4 @@
+import { Logger } from "@tryforge/forgescript"
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { Database, marks, persist, run, TestHarness, Timer, TimerKind, useHarness, waitFor } from "./support/harness"
@@ -86,6 +87,16 @@ describe("$setTimeout", () => {
         const row = await Database.get(TimerKind.timeout, "n")
         assert.equal(row!.code, "second")
         assert.equal(row!.duration, 7_200_000)
+    })
+
+    it("warns about a replacement but not about a timeout that starts itself again", async (t) => {
+        const warn = t.mock.method(Logger, "warn", () => undefined)
+        await run(harness, "$setTimeout[$setTimeout[$testMark[again];20;n];20;n]")
+        assert.ok(await waitFor(() => marks.includes("again")), "the timeout did not start again")
+        assert.equal(warn.mock.callCount(), 0)
+
+        await run(harness, "$setTimeout[first;1h;other]$setTimeout[second;1h;other]")
+        assert.equal(warn.mock.callCount(), 1)
     })
 
     it("refuses a name too long for the key column", async () => {

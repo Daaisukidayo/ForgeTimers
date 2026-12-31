@@ -66,7 +66,7 @@ class TimersManager {
     async createLocalTimer(timer, run, shouldSave, revision, deadline) {
         if (revision !== this.scheduler.revisionId)
             return;
-        if (this.isLive(timer.kind, timer.name)) {
+        if (this.scheduler.hasSchedule(timer)) {
             Logger_1.Logger.warn(`Replacing existing ${timer.kind} "${timer.name}"`);
         }
         // Live timers already have their execution target
@@ -130,7 +130,20 @@ class TimersManager {
     isReplaced({ kind, name, timestamp }) {
         return (this.scheduler.createdAt(kind, name) ?? timestamp) !== timestamp;
     }
-    async saveTimerChanges(timer) {
+    /**
+     * Saves a changed timer and updates its schedule.
+     * @param timer Changed timer.
+     * @param operation Operation name for the warning if the timer cannot run. Omit to skip this check for a pause.
+     * @returns Whether the change was saved.
+     */
+    async saveTimerChanges(timer, operation) {
+        let current = this.scheduler.getRun(timer);
+        if (!current && operation) {
+            const run = this.resolveRunner(timer, operation);
+            if (!run)
+                return false;
+            current = { timer, run };
+        }
         // Older versions stored fractional milliseconds
         timer.fireAt = Math.trunc(timer.fireAt);
         timer.duration = Math.trunc(timer.duration);
@@ -151,7 +164,7 @@ class TimersManager {
         }
         if (revision !== this.scheduler.revisionId)
             return false;
-        this.clear(timer.kind, timer.name);
+        this.scheduler.updateSchedule(timer, current);
         return true;
     }
     /** Checks for an active timer on any reachable shard. Returns false if routing fails. */
@@ -257,7 +270,8 @@ class TimersManager {
         return { cleared, forgotten };
     }
     /**
-     * Changes the duration without modifying other options. Rejects crons, running timeouts and invalid code.
+     * Changes the duration without modifying other options. Rejects crons and running timeouts, and invalid code if the
+     * original callback is gone.
      * @param duration New delay or tick length, in ms.
      * @returns Whether the stored schedule changed.
      */
@@ -272,25 +286,18 @@ class TimersManager {
                 Logger_1.Logger.warn(`Cannot give cron "${name}" a duration: its schedule is an expression.`);
                 return false;
             }
-            const run = this.resolveRunner(timer, "reschedule");
-            if (!run)
-                return false;
             const base = timer.pausedAt ?? Date.now();
             const delay = (0, longTimers_1.normalizeDelay)(duration, base);
             if (delay === undefined)
                 return false;
             timer.duration = delay;
             timer.fireAt = base + delay;
-            if (!(await this.saveTimerChanges(timer)))
-                return false;
-            if (!timer.isPaused())
-                this.scheduler.scheduleTimer(timer, run);
-            return true;
+            return this.saveTimerChanges(timer, "reschedule");
         });
     }
     /**
      * Shifts the next deadline by `delta` without changing the schedule. Overdue timers count from now.
-     * Rejects running timeouts, invalid code and negative adjustments to cron timers.
+     * Rejects running timeouts, negative adjustments to cron timers and invalid code if the original callback is gone.
      * @param delta Adjustment in whole milliseconds. Negative values advance the deadline.
      * @returns Whether the stored schedule changed.
      */
@@ -306,9 +313,6 @@ class TimersManager {
                 Logger_1.Logger.warn(`Cannot bring cron "${name}" closer: it would run the same occurrence twice.`);
                 return false;
             }
-            const run = this.resolveRunner(timer, "extend");
-            if (!run)
-                return false;
             // A paused cron skips occurrences that passed during the pause
             if (timer.isCron() && timer.isPaused() && timer.fireAt <= Date.now())
                 timer.scheduleNext();
@@ -318,11 +322,7 @@ class TimersManager {
             if (adjustment === undefined)
                 return false;
             timer.fireAt = base + adjustment;
-            if (!(await this.saveTimerChanges(timer)))
-                return false;
-            if (!timer.isPaused())
-                this.scheduler.scheduleTimer(timer, run);
-            return true;
+            return this.saveTimerChanges(timer, "extend");
         });
     }
     /**
@@ -351,18 +351,10 @@ class TimersManager {
                 Logger_1.Logger.warn(`Cannot reschedule cron "${name}": "${expression}" cannot be read: ${invalid}`);
                 return false;
             }
-            const run = this.resolveRunner(timer, "reschedule");
-            if (!run)
-                return false;
             timer.cron = expression;
             timer.timezone = zone;
             timer.scheduleNext();
-            if (!(await this.saveTimerChanges(timer)))
-                return false;
-            // Preserve the paused state until the timer resumes
-            if (!timer.isPaused())
-                this.scheduler.scheduleTimer(timer, run);
-            return true;
+            return this.saveTimerChanges(timer, "reschedule");
         });
     }
     /**
@@ -395,18 +387,14 @@ class TimersManager {
         return this.updateTimer(kind, name, claim, async (timer) => {
             if (!timer.isPaused())
                 return false;
-            const run = this.resolveRunner(timer, "resume");
-            if (!run)
-                return false;
             const previous = this.scheduler.createSnapshot(timer);
             if (!timer.isCron())
                 timer.fireAt = Date.now() + timer.timeLeft();
             else if (timer.fireAt <= Date.now())
                 timer.scheduleNext();
             timer.pausedAt = null;
-            if (!(await this.saveTimerChanges(timer)))
+            if (!(await this.saveTimerChanges(timer, "resume")))
                 return false;
-            this.scheduler.scheduleTimer(timer, run);
             this.scheduler.emitEvent(types_1.TimerEvent.timerResume, timer, undefined, previous);
             return true;
         });

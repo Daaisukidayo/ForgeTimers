@@ -1,5 +1,6 @@
 import type { ForgeClient } from "@tryforge/forgescript"
 import { ShardClientUtil } from "discord.js"
+import { setImmediate as nextTurn } from "node:timers/promises"
 import { Database } from "../Database"
 import type { ForgeTimers } from "../ForgeTimers"
 import { Timer, TimerKind } from "../Timer"
@@ -24,6 +25,9 @@ interface IRestoreTiming {
 }
 
 export class TimerRestorer {
+    /** Resolves once the code of the last marked timeout has started. */
+    private lastStart: Promise<void> = Promise.resolve()
+
     public constructor(
         private readonly client: ForgeClient,
         private readonly timers: ForgeTimers,
@@ -133,6 +137,8 @@ export class TimerRestorer {
         if (timer.guildID && this.timers.options.pruneUnknownGuilds && !this.client.guilds.cache.has(timer.guildID))
             return `guild ${timer.guildID} is not one this process is in`
         if (config.persist === false) return `persist is off for ${timer.kind}s`
+        // A different deadline means the timeout was rescheduled after the interruption
+        if (timer.config?.started === timer.fireAt) return "the bot stopped while it was running"
         return timer.kind === TimerKind.cron ? this.getCronError(timer) : null
     }
 
@@ -236,9 +242,41 @@ export class TimerRestorer {
             return true
         }
 
-        dueNow.push(this.scheduler.reserveReplay(timer, (owns) => this.scheduler.runTimeout(timer, run, owns)))
+        dueNow.push(
+            this.scheduler.reserveReplay(timer, (owns) =>
+                this.scheduler.runTimeout(timer, () => this.runLastTime(timer, run, owns), owns)
+            )
+        )
 
         return true
+    }
+
+    /**
+     * Runs an overdue timeout and marks its record right before the code starts.
+     * Code that stops the process would otherwise run again at every startup.
+     * @param timer Timeout that was due before startup.
+     * @param run Timeout callback.
+     * @param owns Checks whether the claim is still valid.
+     */
+    private async runLastTime(timer: Timer, run: Runner, owns: () => boolean) {
+        const started = Timer.from({ ...timer, config: { ...timer.config, started: timer.fireAt } })
+        const replace = (expected: Timer, record: Timer) =>
+            this.scheduler
+                .queueWrite(timer.kind, timer.name, () => Database.replace(expected, record))
+                .catch(Logger.error)
+
+        const outcome = await run(owns, () => {
+            const turn = this.lastStart.then(async () => {
+                if (owns()) await replace(timer, started)
+            })
+            // If this code stops the process, timeouts that have not started must stay unmarked.
+            // Before the next mark, the second turn runs code that has finished its $wait
+            this.lastStart = turn.then(() => nextTurn()).then(() => nextTurn())
+            return turn
+        })
+        // ForgeScript can block the command after the record is marked
+        if (!outcome.ran) await replace(started, timer)
+        return outcome
     }
 
     /**

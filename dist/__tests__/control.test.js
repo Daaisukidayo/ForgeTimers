@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+const discord_js_1 = require("discord.js");
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
 const harness_1 = require("./support/harness");
@@ -311,6 +312,48 @@ const stored = (name, duration, code = "$testMark[ran]") => new harness_1.Timer(
         strict_1.default.ok(moved.isPaused(), "rescheduling must not wake it");
         strict_1.default.ok(Math.abs(moved.timeLeft() - 1_800_000) < 1000, `it has ${moved.timeLeft()}ms left, not the new 30m`);
         strict_1.default.equal(harness.client.timeouts.has("n"), false, "and nothing may be armed for it");
+    });
+});
+(0, node_test_1.describe)("a scheduled timer that is changed", () => {
+    // The record has no custom ID, so only the original callback can return it
+    const button = () => Object.create(discord_js_1.ButtonInteraction.prototype, {
+        customId: { value: "confirm" },
+        channel: { value: { id: "chan-1" } },
+        guild: { value: null },
+        user: { value: null },
+    });
+    for (const [schedule, change] of [
+        ["$setTimeout[$testMark[$customID];1h;n]", "$extendTimer[timeout;n;-3599950]"],
+        ["$setTimeout[$testMark[$customID];1h;n]", "$rescheduleTimer[timeout;n;50]"],
+        ["$setInterval[$testMark[$customID];100;n]", "$pauseTimer[interval;n]$resumeTimer[interval;n]"],
+        [
+            "$setTimeout[$testMark[$customID];1h;n]$pauseTimer[timeout;n]",
+            "$rescheduleTimer[timeout;n;50]$resumeTimer[timeout;n]",
+        ],
+        ["$setCron[$testMark[$customID];0 0 1 1 *;n]", "$rescheduleTimer[cron;n;* * * * * *]"],
+    ]) {
+        (0, node_test_1.it)(`keeps the interaction it was started from: ${change}`, async () => {
+            await (0, harness_1.run)(harness, schedule, button());
+            strict_1.default.match(String(await (0, harness_1.run)(harness, change)), /^(true)+$/);
+            strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.length > 0, 3000), "it never ran");
+            strict_1.default.equal(harness_1.marks[0], "confirm");
+        });
+    }
+    (0, node_test_1.it)("reads its new duration", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[$timerData[duration]];1h;n]");
+        await (0, harness_1.run)(harness, "$rescheduleTimer[timeout;n;50]");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.length > 0, 2000), "it never ran");
+        strict_1.default.deepEqual(harness_1.marks, ["50"]);
+    });
+    (0, node_test_1.it)("runs the stored code if another process replaced it while it was paused", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[old];50;n]$pauseTimer[timeout;n]");
+        const replacement = stored("n", 50, "$testMark[new]");
+        replacement.timestamp += 1000;
+        replacement.pausedAt = Date.now();
+        await harness_1.Database.set(replacement);
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$resumeTimer[timeout;n]"), "true");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.length > 0, 2000), "it never ran");
+        strict_1.default.deepEqual(harness_1.marks, ["new"]);
     });
 });
 (0, node_test_1.describe)("$executeTimer", () => {

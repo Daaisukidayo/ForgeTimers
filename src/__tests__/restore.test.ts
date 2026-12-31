@@ -1,11 +1,14 @@
 import assert from "node:assert/strict"
+import { stat } from "node:fs/promises"
 import { describe, it } from "node:test"
+import { Interpreter, IRunnable } from "@tryforge/forgescript"
 import {
     Database,
     GapKind,
     marks,
     persist,
     patchDatabase,
+    restoreDatabase,
     run,
     TestHarness,
     Timer,
@@ -24,8 +27,8 @@ function configure(timeoutConfig: ITimeoutConfig, intervalConfig: IIntervalConfi
     Object.assign(harness.ext.options, { timeoutConfig, intervalConfig })
 }
 
-const stored = (kind: GapKind, duration: number, dueIn: number, name = "n") =>
-    persist(new Timer({ name, kind, code: `$testMark[${name}]`, duration, channelID: "chan-1" }), Date.now() + dueIn)
+const stored = (kind: GapKind, duration: number, dueIn: number, name = "n", code = `$testMark[${name}]`) =>
+    persist(new Timer({ name, kind, code, duration, channelID: "chan-1" }), Date.now() + dueIn)
 
 describe("restoring timeouts", () => {
     it("ignores a row cancelled while the startup read was pending", async () => {
@@ -66,6 +69,125 @@ describe("restoring timeouts", () => {
         assert.deepEqual(marks, ["n"])
         assert.equal(await Database.get(TimerKind.timeout, "n"), null, "a fired timeout is spent")
     })
+
+    it("runs a timeout no more than twice if its code stops the process", async () => {
+        await run(harness, "$setTimeout[$testMark[ran]$djsEval[ctx.client.timers.standDown()];20;n]")
+        assert.ok(await waitFor(() => marks.length > 0), "it never ran")
+
+        for (let startup = 0; startup < 3; startup++) {
+            harness.disarm()
+            await harness.ready()
+        }
+        assert.deepEqual(marks, ["ran", "ran"])
+    })
+
+    it("saves a timer without a transaction that could undo the mark of another one", async (t) => {
+        // All timers share one SQLite connection, and an open transaction is rolled back if the code stops the process
+        const { source } = Database["activeStore"] as unknown as { source: { logger: { logQuery(sql: string): void } } }
+        const { mock } = t.mock.method(source.logger, "logQuery")
+        await stored(TimerKind.timeout, 3_600_000, 60_000)
+
+        const statements = mock.calls.map((call) => call.arguments[0].split(" ")[0])
+        assert.deepEqual(statements, ["SELECT", "INSERT"])
+    })
+
+    it("starts an overdue timeout right after its mark, before other code can stop the process", async () => {
+        await stored(TimerKind.timeout, 3_600_000, -60_000, "n", "$djsEval[ctx.client.check()]")
+        // Stays undefined if the timeout is never marked
+        let waited: boolean | undefined
+        let late: boolean | undefined
+        harness.client.check = () => void (late = waited)
+        patchDatabase("replace", (real) => async (expected, record) => {
+            const written = await real(expected, record)
+            waited = false
+            setImmediate(() => (waited = true))
+            return written
+        })
+        await harness.ready()
+        assert.equal(late, false)
+    })
+
+    it("does not start an overdue timeout that lost its name while it was being marked", async (t) => {
+        let active: boolean | undefined
+        const start = Interpreter.run
+        t.mock.method(Interpreter, "run", (ctx: IRunnable) => {
+            active = harness.client.timers.scheduler.getClaim("timeout", "n") !== undefined
+            return start.call(Interpreter, ctx)
+        })
+
+        const outcomes = new Set<boolean>()
+        for (let turns = 0; turns < 30; turns++) {
+            active = undefined
+            await stored(TimerKind.timeout, 3_600_000, -60_000)
+            patchDatabase("replace", (real) => async (expected, record) => {
+                const written = await real(expected, record)
+                void (async () => {
+                    for (let turn = 0; turn < turns; turn++) await null
+                    await harness.client.timers.stop(TimerKind.timeout, "n")
+                })()
+                return written
+            })
+            await harness.ready()
+            restoreDatabase()
+            assert.notEqual(active, false, `canceled ${turns} turns after the mark`)
+            outcomes.add(active === true)
+        }
+        assert.equal(outcomes.size, 2, "the cancels have to come both before and after the start")
+    })
+
+    it("keeps the mark of an overdue run out of the config property", async () => {
+        await stored(TimerKind.timeout, 3_600_000, -60_000, "n", "$testMark[$getTimer[timeout;n;config]]")
+        await harness.ready()
+        assert.deepEqual(marks, ["{}"])
+    })
+
+    it("keeps a timeout rescheduled after its run at startup was interrupted", async () => {
+        const code = "$testMark[ran]$djsEval[ctx.client.timers.standDown()]"
+        await stored(TimerKind.timeout, 3_600_000, -60_000, "n", code)
+        await harness.ready()
+        assert.deepEqual(marks, ["ran"])
+
+        harness.disarm()
+        assert.equal(await harness.client.timers.reschedule(TimerKind.timeout, "n", 60_000), true)
+        harness.disarm()
+        await harness.ready()
+        assert.equal(harness.client.timeouts.has("n"), true)
+    })
+
+    for (const when of ["at once", "a moment later"]) {
+        it(`keeps an overdue timeout for the next startup if the one before it stops the process ${when}`, async () => {
+            await stored(TimerKind.timeout, 3_600_000, -60_000, "first")
+            await stored(TimerKind.timeout, 3_600_000, -60_000, "stop", "$djsEval[ctx.client.stop()]")
+            await stored(TimerKind.timeout, 3_600_000, -60_000, "last")
+
+            // A stopped process cannot change its records
+            let stopped = false
+            patchDatabase("replace", (real) => async (expected, record) => {
+                const written = !stopped && (await real(expected, record))
+                // Drivers with their own threads answer before the event loop gets to timers that are already due
+                await stat(".")
+                return written
+            })
+            const stop = () => {
+                stopped = true
+                harness.client.timers.standDown()
+            }
+            harness.client.stop = () => {
+                if (when === "at once") return stop()
+                setTimeout(stop, 1)
+                const due = performance.now() + 5
+                while (performance.now() < due);
+            }
+            await harness.ready()
+            assert.ok(await waitFor(() => stopped))
+
+            restoreDatabase()
+            harness.disarm()
+            marks.length = 0
+            await harness.ready()
+            assert.deepEqual(marks, ["last"])
+        })
+    }
 
     it("discards one that is later than maxOverdue allows, without running it", async () => {
         configure({ maxOverdue: 10_000 }, {})

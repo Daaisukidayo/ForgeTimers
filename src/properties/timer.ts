@@ -121,6 +121,7 @@ export const TimerProperties: Record<TimerProperty, (timer: Timer) => unknown> =
     [TimerProperty.messageID]: (t) => t?.messageID,
     // Properties allows only primitive results, while callers serialize objects themselves
     [TimerProperty.args]: (t) => (t?.args ?? []) as never,
-    [TimerProperty.config]: (t) => (t?.config ?? {}) as never,
+    // `started` marks an overdue run and is not an override. JSON drops undefined values
+    [TimerProperty.config]: (t) => ({ ...t?.config, started: undefined }) as never,
     [TimerProperty.data]: (t) => (t?.data ?? null) as never,
 })

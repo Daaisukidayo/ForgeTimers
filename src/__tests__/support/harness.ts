@@ -28,7 +28,8 @@ export type TestDatabase = "sqlite" | "postgres" | "mysql" | "mongodb" | "quorie
 export type SqlDatabase = Exclude<TestDatabase, "sqlite" | "quoriel">
 
 export type TestConnection =
-    { type: "better-sqlite3" | "quoriel"; folder: string } | { type: "postgres" | "mysql" | "mongodb"; url: string }
+    | { type: "better-sqlite3" | "quoriel"; folder: string }
+    | { type: "postgres" | "mysql" | "mongodb"; url: string; extra?: object }
 
 export const DATABASE_ENV: Record<SqlDatabase, string> = {
     postgres: "FORGETIMERS_TEST_POSTGRES",
@@ -44,8 +45,10 @@ export function connectionFor(target: TestDatabase): TestConnection | null {
 
     const url = process.env[DATABASE_ENV[target]]
     if (!url) return null
+    if (target !== "mysql") return { type: target, url }
 
-    return { type: target, url }
+    // Without TLS, mysql2 requests the public key that a MySQL 8 login needs only if this is set
+    return { type: target, url, extra: { allowPublicKeyRetrieval: true } }
 }
 
 export interface IFakeTarget {
@@ -229,8 +232,10 @@ export function attach(ext: ForgeTimers, extensions = ["forge.db", "QuorielDB"])
                         : undefined,
             },
         },
+        application: { id: "app-1" },
         users: { fetch: async (id: string) => users.get(id) ?? null },
         channels: {
+            cache: channels,
             fetch: async (id: string) => {
                 fetches.channels++
                 if (harness.channelError) throw harness.channelError
@@ -388,7 +393,7 @@ export async function contentsOf(storage: TimerStorage) {
     return all.map((timer) => timer.id).sort()
 }
 
-type DatabaseCall = "set" | "delete" | "get" | "getAll" | "wipe"
+type DatabaseCall = "set" | "delete" | "get" | "getAll" | "replace" | "wipe"
 
 const patched = new Map<DatabaseCall, unknown>()
 

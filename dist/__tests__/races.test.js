@@ -404,6 +404,15 @@ for (const shard of [undefined, { ids: [0], count: 1 }]) {
         await (0, harness_1.run)(harness, "$clearInterval[beat]");
         strict_1.default.equal(claims(), 0);
     });
+    for (const end of ["$clearTimeout[n]", "$wipeTimers"]) {
+        (0, node_test_1.it)(`leaves no code of a paused timer behind after ${end}`, async () => {
+            const runs = harness.ext.timersManager["scheduler"]["runs"];
+            await (0, harness_1.run)(harness, "$setTimeout[$testMark[x];1h;n]$pauseTimer[timeout;n]");
+            strict_1.default.equal(runs.size, 1, "it has to be there when the timer resumes");
+            await (0, harness_1.run)(harness, end);
+            strict_1.default.equal(runs.size, 0);
+        });
+    }
 });
 (0, node_test_1.describe)("cancelling while startup is writing", () => {
     (0, node_test_1.it)("takes the row back out when the restored write lands after the cancel", async () => {

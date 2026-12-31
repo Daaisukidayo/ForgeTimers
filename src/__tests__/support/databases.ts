@@ -1,7 +1,18 @@
 import assert from "node:assert/strict"
 import { after, before, beforeEach, describe, it } from "node:test"
 import type { DataSource } from "typeorm"
-import { boot, DATABASE_ENV, Database, SqlDatabase, TestDatabase, Timer, TimerKind, waitFor } from "./harness"
+import {
+    boot,
+    DATABASE_ENV,
+    Database,
+    marks,
+    persist,
+    SqlDatabase,
+    TestDatabase,
+    Timer,
+    TimerKind,
+    waitFor,
+} from "./harness"
 
 const NINETY_DAYS = 90 * 24 * 60 * 60 * 1000
 
@@ -31,7 +42,12 @@ const sample = () =>
         path: "commands/test.js",
         commandName: "test",
         config: { persist: false, maxOverdue: "Infinity", restoredTicksLimit: "Infinity" },
-        vars: { keywords: { k: "v" }, environment: { n: 1, nested: { deep: true } }, localFunctions: {} },
+        vars: {
+            keywords: { k: "v" },
+            environment: { n: 1, nested: { deep: true } },
+            localFunctions: {},
+            interaction: { id: "5", token: "t" },
+        },
     })
 
 export function persistenceSuite(target: TestDatabase) {
@@ -105,6 +121,21 @@ export function persistenceSuite(target: TestDatabase) {
                 manager.clear(timer.kind, timer.name)
                 client.shard = null
             }
+        })
+
+        it("does not run an overdue timeout again if its code stops the process", async () => {
+            harness.reset()
+            const timer = sample()
+            timer.code = "$testMark[$timerExists[timeout;reminder]]$djsEval[ctx.client.timers.standDown()]"
+            timer.config = { maxOverdue: "Infinity" }
+            await persist(timer, Date.now() - 1000)
+
+            for (let startup = 0; startup < 3; startup++) {
+                harness.disarm()
+                await harness.ready()
+            }
+            assert.deepEqual(marks, ["true"])
+            assert.equal(await Database.count(), 0)
         })
 
         it("saves the next deadline only if the record still belongs to the timer", async () => {

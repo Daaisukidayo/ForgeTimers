@@ -1,9 +1,19 @@
 import { Compiler, ForgeClient, Interpreter, Sendable } from "@tryforge/forgescript"
-import { DiscordAPIError, Guild, GuildMember, User } from "discord.js"
+import {
+    Collection,
+    CommandInteraction,
+    DiscordAPIError,
+    Guild,
+    GuildMember,
+    InteractionType,
+    InteractionWebhook,
+    Message,
+    User,
+} from "discord.js"
 import { copyVars } from "../../utils/copyVars"
 import { TimerContext } from "../Context"
 import { Timer } from "../Timer"
-import { rehydrateLocalFunctions, restoreVars } from "../PersistedVars"
+import { rehydrateLocalFunctions, restoreVars, type IPersistedInteraction } from "../PersistedVars"
 import { Logger } from "./Logger"
 
 interface IRestoreFailure {
@@ -22,7 +32,8 @@ export interface IRunOutcome {
     failure?: string
 }
 
-export type Runner = (owns?: () => boolean) => Promise<IRunOutcome>
+/** Waits for `prepare`, then calls `owns` right before the code starts and skips the run if it returns false. */
+export type Runner = (owns?: () => boolean, prepare?: () => Promise<void>) => Promise<IRunOutcome>
 
 type IRunnerResult = { ok: true; run: Runner } | IRestoreFailure
 type ITargetResult = { ok: true; obj: Sendable } | IRestoreFailure
@@ -85,7 +96,7 @@ export class TimerRunner {
         let localFunctions: ReturnType<typeof rehydrateLocalFunctions> | undefined
         let blocked = false
 
-        const run: Runner = async (owns) => {
+        const run: Runner = async (owns, prepare) => {
             if (!resolved?.complete) {
                 const attempt = await this.resolveExecutionContext(timer)
 
@@ -100,6 +111,7 @@ export class TimerRunner {
                 command = this.getCommand(timer)
             }
 
+            await prepare?.()
             if (owns && !owns()) return { ran: false }
 
             localFunctions ??= rehydrateLocalFunctions(
@@ -194,7 +206,43 @@ export class TimerRunner {
                     : await optional(this.client.users.fetch(timer.authorID))
         }
 
-        return { ok: true, resolved: { obj, author, authorMember, complete } }
+        const resolved = { obj, author, authorMember, complete }
+        if (timer.vars?.interaction) resolved.obj = this.rebuildInteraction(timer, timer.vars.interaction, resolved)
+        return { ok: true, resolved }
+    }
+
+    /**
+     * Rebuilds the interaction that scheduled a timer. ForgeScript would send its private replies to a channel target
+     * as public messages. It can only send, edit and delete replies because the record has no options or custom ID.
+     * @param timer Timer about to run.
+     * @param stored ID and token of the interaction.
+     * @param resolved Target and user found for the timer.
+     */
+    private rebuildInteraction(
+        timer: Timer,
+        { id, token }: IPersistedInteraction,
+        { obj, author, authorMember }: IResolved
+    ): Sendable {
+        const applicationId = this.client.application.id
+        // $interactionRawData returns all enumerable fields
+        const interaction = Object.create(CommandInteraction.prototype, {
+            client: { value: this.client },
+            token: { value: token },
+        })
+        return Object.assign(interaction, {
+            id,
+            applicationId,
+            type: InteractionType.ApplicationCommand,
+            channelId: timer.channelID,
+            guildId: timer.guildID,
+            user: author,
+            member: authorMember,
+            message: obj instanceof Message ? obj : null,
+            entitlements: new Collection(),
+            webhook: new InteractionWebhook(this.client, applicationId, token),
+            // Without a reply, Discord would have invalidated the token after three seconds
+            replied: true,
+        })
     }
 
     /**

@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+const forgescript_1 = require("@tryforge/forgescript");
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
 const harness_1 = require("./support/harness");
@@ -72,6 +73,14 @@ let harness;
         const row = await harness_1.Database.get(harness_1.TimerKind.timeout, "n");
         strict_1.default.equal(row.code, "second");
         strict_1.default.equal(row.duration, 7_200_000);
+    });
+    (0, node_test_1.it)("warns about a replacement but not about a timeout that starts itself again", async (t) => {
+        const warn = t.mock.method(forgescript_1.Logger, "warn", () => undefined);
+        await (0, harness_1.run)(harness, "$setTimeout[$setTimeout[$testMark[again];20;n];20;n]");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("again")), "the timeout did not start again");
+        strict_1.default.equal(warn.mock.callCount(), 0);
+        await (0, harness_1.run)(harness, "$setTimeout[first;1h;other]$setTimeout[second;1h;other]");
+        strict_1.default.equal(warn.mock.callCount(), 1);
     });
     (0, node_test_1.it)("refuses a name too long for the key column", async () => {
         await (0, harness_1.run)(harness, `$setTimeout[x;1h;${"x".repeat(300)}]`);

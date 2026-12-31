@@ -32,7 +32,12 @@ const sample = () => new harness_1.Timer({
     path: "commands/test.js",
     commandName: "test",
     config: { persist: false, maxOverdue: "Infinity", restoredTicksLimit: "Infinity" },
-    vars: { keywords: { k: "v" }, environment: { n: 1, nested: { deep: true } }, localFunctions: {} },
+    vars: {
+        keywords: { k: "v" },
+        environment: { n: 1, nested: { deep: true } },
+        localFunctions: {},
+        interaction: { id: "5", token: "t" },
+    },
 });
 function persistenceSuite(target) {
     if (target !== "sqlite" && target !== "quoriel" && !process.env[harness_1.DATABASE_ENV[target]]) {
@@ -97,6 +102,19 @@ function persistenceSuite(target) {
                 manager.clear(timer.kind, timer.name);
                 client.shard = null;
             }
+        });
+        (0, node_test_1.it)("does not run an overdue timeout again if its code stops the process", async () => {
+            harness.reset();
+            const timer = sample();
+            timer.code = "$testMark[$timerExists[timeout;reminder]]$djsEval[ctx.client.timers.standDown()]";
+            timer.config = { maxOverdue: "Infinity" };
+            await (0, harness_1.persist)(timer, Date.now() - 1000);
+            for (let startup = 0; startup < 3; startup++) {
+                harness.disarm();
+                await harness.ready();
+            }
+            strict_1.default.deepEqual(harness_1.marks, ["true"]);
+            strict_1.default.equal(await harness_1.Database.count(), 0);
         });
         (0, node_test_1.it)("saves the next deadline only if the record still belongs to the timer", async () => {
             const timer = sample();

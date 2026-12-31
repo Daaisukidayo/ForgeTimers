@@ -39,7 +39,7 @@ A [ForgeScript](https://www.npmjs.com/package/@tryforge/forgescript) extension t
 
 ## Installation
 
-ForgeTimers requires **Node.js 22** or later and **ForgeScript 2.7.0** or later.
+ForgeTimers requires **Node.js 22.12** or later and **ForgeScript 2.7.0** or later.
 
 Install ForgeTimers and one database extension. For ForgeDB with SQLite, run
 
@@ -110,7 +110,7 @@ const timers = new ForgeTimers({ storage: "quorieldb" })
 
 ### Timeouts and Intervals
 
-ForgeTimers extends ForgeScript's `$setTimeout`, `$setInterval`, `$clearTimeout` and `$clearInterval`. Existing calls still work.
+ForgeTimers extends ForgeScript's `$setTimeout`, `$setInterval`, `$clearTimeout` and `$clearInterval`. Existing calls keep their syntax, but a new timer now replaces an earlier one of the same kind and name. Without ForgeTimers, both would run.
 
 ```js
 $setTimeout[$sendMessage[$channelID;Take a break];1h;reminder]
@@ -175,6 +175,8 @@ Pass these options to `new ForgeTimers()`.
 
 A timer due next week is unaffected by a week of downtime. If a timer exceeds `maxOverdue`, ForgeTimers discards a timeout and skips all missed runs for an interval or cron job. The next interval starts a full period after startup. A cron job resumes at the next match. Otherwise, intervals retain their original schedule.
 
+If the bot stops while the code of a named timeout is running, that code starts over at the next startup. An overdue timeout gets one attempt at startup. If the bot stops during that run, the following startup discards the timeout. Interrupted runs of intervals and cron jobs are not repeated.
+
 > [!WARNING]
 > A one-minute interval can replay 1,440 missed runs after a day offline. Use a finite `restoredTicksLimit` to cap the number of runs and `maxOverdue` to skip an expired backlog.
 
@@ -182,6 +184,7 @@ When a restored timer is due, Discord data or command restrictions can affect it
 
 - If Discord temporarily fails to return the channel, a restored timeout waits for the next restart. Intervals and cron jobs retry on the next tick. The same applies while `guildOnly`, `allowBots` or `restrictions` block the command.
 - A restored timer still runs if its original message, user or channel no longer exists.
+- Functions such as `$interactionReply` still reply to the original interaction because ForgeTimers stores its token with the timer. Other interaction data, such as `$customID` and `$option`, is not restored. Discord accepts replies for 15 minutes after the interaction, with or without a restart, so use `$sendMessage` in longer timers.
 
 ### Per-Timer Options
 

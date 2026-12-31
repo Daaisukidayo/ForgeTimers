@@ -193,7 +193,8 @@ class ForgeDBStore extends forge_db_1.DataBaseManager {
                 return;
             }
         }
-        await this.timerRepository.save(row);
+        // On SQLite, a transaction here would also hold writes of other timers and lose them if the process stops
+        await this.timerRepository.save(row, { transaction: false });
     }
     async saveDeadline({ id, timestamp, fireAt }) {
         const { affected, raw } = await this.timerRepository.update({ id, timestamp }, { fireAt });

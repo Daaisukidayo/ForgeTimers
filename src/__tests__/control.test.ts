@@ -1,3 +1,4 @@
+import { ButtonInteraction } from "discord.js"
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { Database, marks, persist, run, TestHarness, Timer, TimerKind, useHarness, waitFor } from "./support/harness"
@@ -413,6 +414,56 @@ describe("$pauseTimer and $resumeTimer", () => {
         assert.ok(moved.isPaused(), "rescheduling must not wake it")
         assert.ok(Math.abs(moved.timeLeft() - 1_800_000) < 1000, `it has ${moved.timeLeft()}ms left, not the new 30m`)
         assert.equal(harness.client.timeouts.has("n"), false, "and nothing may be armed for it")
+    })
+})
+
+describe("a scheduled timer that is changed", () => {
+    // The record has no custom ID, so only the original callback can return it
+    const button = () =>
+        Object.create(ButtonInteraction.prototype, {
+            customId: { value: "confirm" },
+            channel: { value: { id: "chan-1" } },
+            guild: { value: null },
+            user: { value: null },
+        })
+
+    for (const [schedule, change] of [
+        ["$setTimeout[$testMark[$customID];1h;n]", "$extendTimer[timeout;n;-3599950]"],
+        ["$setTimeout[$testMark[$customID];1h;n]", "$rescheduleTimer[timeout;n;50]"],
+        ["$setInterval[$testMark[$customID];100;n]", "$pauseTimer[interval;n]$resumeTimer[interval;n]"],
+        [
+            "$setTimeout[$testMark[$customID];1h;n]$pauseTimer[timeout;n]",
+            "$rescheduleTimer[timeout;n;50]$resumeTimer[timeout;n]",
+        ],
+        ["$setCron[$testMark[$customID];0 0 1 1 *;n]", "$rescheduleTimer[cron;n;* * * * * *]"],
+    ]) {
+        it(`keeps the interaction it was started from: ${change}`, async () => {
+            await run(harness, schedule, button())
+            assert.match(String(await run(harness, change)), /^(true)+$/)
+
+            assert.ok(await waitFor(() => marks.length > 0, 3000), "it never ran")
+            assert.equal(marks[0], "confirm")
+        })
+    }
+
+    it("reads its new duration", async () => {
+        await run(harness, "$setTimeout[$testMark[$timerData[duration]];1h;n]")
+        await run(harness, "$rescheduleTimer[timeout;n;50]")
+
+        assert.ok(await waitFor(() => marks.length > 0, 2000), "it never ran")
+        assert.deepEqual(marks, ["50"])
+    })
+
+    it("runs the stored code if another process replaced it while it was paused", async () => {
+        await run(harness, "$setTimeout[$testMark[old];50;n]$pauseTimer[timeout;n]")
+        const replacement = stored("n", 50, "$testMark[new]")
+        replacement.timestamp += 1000
+        replacement.pausedAt = Date.now()
+        await Database.set(replacement)
+
+        assert.equal(await run(harness, "$resumeTimer[timeout;n]"), "true")
+        assert.ok(await waitFor(() => marks.length > 0, 2000), "it never ran")
+        assert.deepEqual(marks, ["new"])
     })
 })
 

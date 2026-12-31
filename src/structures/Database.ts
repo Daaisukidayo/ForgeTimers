@@ -345,9 +345,14 @@ export class Database {
         return this.activeStore.saveDeadline(timer)
     }
 
+    /** @internal Replaces a record unless it has changed. Returns whether it was replaced. */
+    public static async replace(expected: Timer, record: Timer) {
+        return this.activeStore.restoreIfUnchanged?.(expected, record)
+    }
+
     /** @internal Undoes a start that failed, expired or was refused, without replacing a later update. */
     public static async rollbackStart(timer: Timer, previous: Timer | null) {
-        if (previous) return this.activeStore.restoreIfUnchanged?.(timer, previous)
+        if (previous) return this.replace(timer, previous)
         return (await this.activeStore.delete(timer.kind, timer.name, timer)).affected === 1
     }
 

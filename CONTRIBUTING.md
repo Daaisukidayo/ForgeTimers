@@ -13,7 +13,7 @@ Include the following details in your issue.
 
 ## Development Setup
 
-Use **Node.js 22.13+ on the 22.x line or Node.js 24+** for the development tools. ForgeTimers itself supports Node.js 22 and later.
+Use **Node.js 22.13+ on the 22.x line or Node.js 24+** for the development tools. ForgeTimers itself supports Node.js 22.12 and later.
 
 ```bash
 git clone --branch dev https://github.com/Daaisukidayo/ForgeTimers.git

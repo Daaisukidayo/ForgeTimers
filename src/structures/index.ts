@@ -8,6 +8,7 @@ export {
     rehydrateLocalFunctions,
     VARS_SCHEMA_VERSION,
     type IPersistedLocalFunction,
+    type IPersistedInteraction,
     type IPersistedVars,
 } from "./PersistedVars"
 export * from "./ForgeTimers"

@@ -54,11 +54,14 @@ export async function scheduleTimer(
     )
     // A cron is saved even if its name is blank
     const saved = !!options.name || options.kind === TimerKind.cron
+    const vars = saved ? snapshotVars(runtime, fn.fn.name) : undefined
+    if (vars && ctx.interaction) vars.interaction = { id: ctx.interaction.id, token: ctx.interaction.token }
+
     const timer = new Timer({
         ...originOf(ctx),
         ...options,
         code: code.rawValue!,
-        vars: saved ? snapshotVars(runtime, fn.fn.name) : undefined,
+        vars,
     })
 
     if (saved || options.data) carries(timer)

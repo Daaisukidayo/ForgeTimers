@@ -78,6 +78,8 @@ export declare class Database {
     static set(timer: Timer, insertOnly?: boolean): Promise<void>;
     /** @internal Saves only the next deadline. Returns false if the record is gone or belongs to a newer timer. */
     static saveDeadline(timer: Timer): Promise<boolean>;
+    /** @internal Replaces a record unless it has changed. Returns whether it was replaced. */
+    static replace(expected: Timer, record: Timer): Promise<boolean>;
     /** @internal Undoes a start that failed, expired or was refused, without replacing a later update. */
     static rollbackStart(timer: Timer, previous: Timer | null): Promise<boolean>;
     /**

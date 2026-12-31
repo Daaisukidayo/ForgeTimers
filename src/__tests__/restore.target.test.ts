@@ -1,12 +1,13 @@
-import { Logger } from "@tryforge/forgescript"
-import { User } from "discord.js"
+import { ApplicationCommandManager, Logger } from "@tryforge/forgescript"
+import { ButtonInteraction, InteractionReplyOptions, InteractionWebhook, Message, MessageFlags, User } from "discord.js"
 import assert from "node:assert/strict"
-import { beforeEach, describe, it } from "node:test"
+import { beforeEach, describe, it, TestContext } from "node:test"
 import {
     apiError,
     Database,
     marks,
     persist,
+    run,
     TestHarness,
     Timer,
     GapKind,
@@ -39,6 +40,29 @@ describe("when a timer cannot be rebuilt", () => {
         } finally {
             channels.fetch = fetch
         }
+    })
+
+    it("runs at the next startup if the process stops during a Discord fetch", async () => {
+        await stored(TimerKind.timeout, 1000, -1000)
+        const channels = harness.client.channels
+        const fetch = channels.fetch
+        let left: Timer | null = null
+        try {
+            channels.fetch = async () => {
+                left = await Database.get(TimerKind.timeout, "n")
+                harness.disarm()
+                return { id: "chan-1" }
+            }
+            await harness.ready()
+            assert.deepEqual(marks, [])
+        } finally {
+            channels.fetch = fetch
+        }
+
+        // A stopped process cannot clean up, so the next one reads the record as it was during the request
+        await Database.set(left!)
+        await harness.ready()
+        assert.deepEqual(marks, ["n"])
     })
 
     it("keeps the record when Discord is merely unreachable", async () => {
@@ -139,6 +163,9 @@ describe("when a timer cannot be rebuilt", () => {
             delete harness.client.options.restrictions
             harness.ext.emitter.off("timerFire", onFire)
         }
+
+        await harness.ready()
+        assert.deepEqual(marks, ["ran"], "the next startup did not run it")
     })
 
     it("warns about a blocked interval once and runs it as soon as it is allowed", async (t) => {
@@ -451,6 +478,106 @@ describe("the message a timer was scheduled from", () => {
             assert.deepEqual(marks, ["author:"])
         })
     }
+})
+
+describe("a timer scheduled from an interaction", () => {
+    const press = (code: string, origin: { channel?: object; guild?: object; message?: object } = {}) =>
+        run(
+            harness,
+            `$setTimeout[${code};1h;n]`,
+            Object.create(ButtonInteraction.prototype, {
+                id: { value: "click-1" },
+                token: { value: "token-1" },
+                user: { value: { id: "user-1" } },
+                channel: { value: origin.channel ?? { id: "chan-1" } },
+                guild: { value: origin.guild ?? null },
+                message: { value: origin.message ?? null },
+            })
+        )
+
+    const restart = async () => {
+        const timer = await Database.get(TimerKind.timeout, "n")
+        harness.disarm()
+        await persist(timer!, Date.now() - 1000)
+        await harness.ready()
+    }
+
+    const recordReplies = ({ mock }: TestContext) => {
+        const replies: unknown[][] = []
+        const record = (webhook: InteractionWebhook, kind: string, { content, flags }: InteractionReplyOptions) =>
+            void replies.push([webhook.id, webhook.token, kind, content, Number(flags ?? 0)])
+
+        mock.method(InteractionWebhook.prototype, "send", async function (this: InteractionWebhook, options: object) {
+            record(this, "follow-up", options)
+        })
+        mock.method(
+            InteractionWebhook.prototype,
+            "editMessage",
+            async function (this: InteractionWebhook, id: string, options: object) {
+                record(this, id, options)
+            }
+        )
+        return replies
+    }
+
+    it("answers the interaction after a restart", async (t) => {
+        const replies = recordReplies(t)
+        await press("$interactionReply[reply]$ephemeral$interactionFollowUp[secret]")
+        await restart()
+
+        assert.deepEqual(replies, [
+            ["app-1", "token-1", "@original", "reply", 0],
+            ["app-1", "token-1", "follow-up", "secret", MessageFlags.Ephemeral],
+        ])
+    })
+
+    it("answers the interaction when $executeTimer runs it", async (t) => {
+        const replies = recordReplies(t)
+        await press("$interactionReply[reply]")
+
+        assert.equal(await run(harness, "$executeTimer[timeout;n]"), "true")
+        assert.deepEqual(replies, [["app-1", "token-1", "@original", "reply", 0]])
+    })
+
+    it("still knows its message, channel, guild and user after a restart", async () => {
+        const message = Object.create(Message.prototype, { id: { value: "msg-1" } })
+        const channel = { id: "chan-msg", messages: { fetch: async () => message } }
+        harness.channels.set("chan-msg", channel)
+        harness.guilds.add("guild-1")
+        harness.users.set("user-1", { id: "user-1" })
+        await press("$testMark[$messageID $channelID $guildID $authorID]", {
+            channel,
+            guild: { id: "guild-1" },
+            message,
+        })
+        await restart()
+
+        assert.deepEqual(marks, ["msg-1 chan-msg guild-1 user-1"])
+    })
+
+    it("runs code that reads missing interaction data after a restart", async () => {
+        harness.client.applicationCommands = new ApplicationCommandManager(harness.client)
+        await press("$testMark[$hasEntitlement[1]|$applicationCommandDisplay]")
+        await restart()
+
+        assert.deepEqual(marks, ["false|"])
+    })
+
+    it("passes the interaction on to a timer that the restored code starts", async () => {
+        await press("$setTimeout[$testMark[next];1h;next]")
+        await restart()
+
+        const next = await Database.get(TimerKind.timeout, "next")
+        assert.deepEqual(next?.vars?.interaction, { id: "click-1", token: "token-1" })
+    })
+
+    it("keeps the token out of $interactionRawData", async () => {
+        await press("$testMark[$interactionRawData]")
+        await restart()
+
+        assert.match(marks[0], /click-1/)
+        assert.doesNotMatch(marks[0], /client|token/)
+    })
 })
 
 describe("the user who scheduled a timer", () => {

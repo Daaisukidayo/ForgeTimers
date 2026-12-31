@@ -9,6 +9,8 @@ export declare class TimerRestorer {
     private readonly runner;
     private readonly scheduler;
     private readonly coordinator;
+    /** Resolves once the code of the last marked timeout has started. */
+    private lastStart;
     constructor(client: ForgeClient, timers: ForgeTimers, runner: TimerRunner, scheduler: TimerScheduler, coordinator: TimerCoordinator);
     private discardTimer;
     restoreTimers(): Promise<void>;
@@ -48,6 +50,14 @@ export declare class TimerRestorer {
      * @returns Whether the timeout counts as restored for `timersReady`.
      */
     private restoreTimeout;
+    /**
+     * Runs an overdue timeout and marks its record right before the code starts.
+     * Code that stops the process would otherwise run again at every startup.
+     * @param timer Timeout that was due before startup.
+     * @param run Timeout callback.
+     * @param owns Checks whether the claim is still valid.
+     */
+    private runLastTime;
     /**
      * Skips expired ticks, replays missed ticks up to the limit and schedules the next run.
      * @param timer Interval or cron being restored.

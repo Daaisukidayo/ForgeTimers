@@ -42,7 +42,10 @@ function connectionFor(target) {
     const url = process.env[exports.DATABASE_ENV[target]];
     if (!url)
         return null;
-    return { type: target, url };
+    if (target !== "mysql")
+        return { type: target, url };
+    // Without TLS, mysql2 requests the public key that a MySQL 8 login needs only if this is set
+    return { type: target, url, extra: { allowPublicKeyRetrieval: true } };
 }
 let seeded = false;
 exports.marks = [];
@@ -177,8 +180,10 @@ function attach(ext, extensions = ["forge.db", "QuorielDB"]) {
                     : undefined,
             },
         },
+        application: { id: "app-1" },
         users: { fetch: async (id) => users.get(id) ?? null },
         channels: {
+            cache: channels,
             fetch: async (id) => {
                 fetches.channels++;
                 if (harness.channelError)

@@ -296,6 +296,17 @@ const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.per
         strict_1.default.ok(await (0, harness_1.marked)(`${types_1.TimerEvent.timerDrop}:elsewhere:timeout`));
         strict_1.default.match(droppedBecause() ?? "", /not one this process is in/);
     });
+    (0, node_test_1.it)("says the bot stopped while it was running", async () => {
+        await overdue("interrupted", "$djsEval[ctx.client.timers.standDown()]");
+        await harness.ready();
+        strict_1.default.equal(droppedBecause(), undefined, `it was dropped before its run: ${droppedBecause()}`);
+        harness.disarm();
+        await harness.ready();
+        const dropped = `${types_1.TimerEvent.timerDrop}:interrupted:timeout`;
+        strict_1.default.ok(await (0, harness_1.marked)(dropped));
+        strict_1.default.equal(harness_1.marks.filter((mark) => mark === dropped).length, 1);
+        strict_1.default.match(droppedBecause() ?? "", /stopped while it was running/);
+    });
 });
 (0, node_test_1.describe)("a cancelled timer with no record behind it", () => {
     (0, node_test_1.before)(() => harness.ext.commands.add({ type: types_1.TimerEvent.timerCancel, code: "$testMark[left:$timerData[timeLeft]]" }));

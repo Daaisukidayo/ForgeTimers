@@ -33,6 +33,8 @@ class TimerScheduler {
     stoodDown = false;
     /** Current claim on each timer name. `executing` marks a running timeout and does not pass to its replacement. */
     activeClaims = new Map();
+    /** Callbacks of scheduled and paused timers. They keep interaction data that a record does not restore. */
+    runs = new Map();
     /** Most recent queued write for each timer. */
     writes = new Map();
     get revisionId() {
@@ -199,7 +201,7 @@ class TimerScheduler {
             this.markUnsaved(timer);
         }
     }
-    /** Checks for a schedule that a failed start must keep. A timeout that is already running has none left. */
+    /** Checks for a schedule that a start replaces. A timeout that is already running has none left. */
     hasSchedule(timer) {
         return this.isLive(timer.kind, timer.name) && !this.isExecuting(timer);
     }
@@ -429,7 +431,30 @@ class TimerScheduler {
      * Invalidates callbacks that still hold the current claim for this timer.
      */
     releaseClaim(kind, name) {
-        this.activeClaims.delete(Timer_1.Timer.idOf(kind, name));
+        const id = Timer_1.Timer.idOf(kind, name);
+        this.activeClaims.delete(id);
+        this.runs.delete(id);
+    }
+    /** Returns the callback of a scheduled or paused timer unless the record belongs to another timer. */
+    getRun({ id, timestamp }) {
+        const current = this.runs.get(id);
+        return current?.timer.timestamp === timestamp ? current : undefined;
+    }
+    /**
+     * Applies a saved change to the schedule. A paused timer keeps only its callback.
+     * @param timer Changed timer.
+     * @param current Callback to keep, if any.
+     */
+    updateSchedule(timer, current) {
+        this.clear(timer.kind, timer.name);
+        if (!current)
+            return;
+        Object.assign(current.timer, timer);
+        this.unsaved.delete(current.timer);
+        if (timer.isPaused())
+            this.runs.set(timer.id, current);
+        else
+            this.scheduleTimer(current.timer, current.run);
     }
     /**
      * Returns the client's handle map for this timer kind. ForgeTimers initializes the cron map.
@@ -461,6 +486,7 @@ class TimerScheduler {
                 this.clear(kind, name);
         }
         this.activeClaims.clear();
+        this.runs.clear();
     }
     async cancelLocalTimers(read) {
         // Invalidate pending starts before the first await
@@ -487,6 +513,7 @@ class TimerScheduler {
                 }
             }
             this.activeClaims.clear();
+            this.runs.clear();
         };
         await disarm();
         if (!(await this.timers.ready))
@@ -522,6 +549,7 @@ class TimerScheduler {
      */
     scheduleTimer(timer, run) {
         const owns = this.acquireClaim(timer);
+        this.runs.set(timer.id, { timer, run });
         switch (timer.kind) {
             case Timer_1.TimerKind.interval:
             case Timer_1.TimerKind.cron:

@@ -215,7 +215,8 @@ export class ForgeDBStore extends DataBaseManager implements IForgeDBStore {
             }
         }
 
-        await this.timerRepository.save(row)
+        // On SQLite, a transaction here would also hold writes of other timers and lose them if the process stops
+        await this.timerRepository.save(row, { transaction: false })
     }
 
     public async saveDeadline({ id, timestamp, fireAt }: Timer) {

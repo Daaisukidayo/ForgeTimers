@@ -70,6 +70,9 @@ export type ITimerOverrides = IIntervalConfig
 export type IStoredOverrides = Omit<ITimerOverrides, "restoredTicksLimit" | "maxOverdue"> & {
     maxOverdue?: number | "Infinity"
     restoredTicksLimit?: number | "Infinity"
+
+    /** @internal Deadline of an overdue timeout that has started its code. The next startup discards the record. */
+    started?: number
 }
 
 export enum TimerEvent {

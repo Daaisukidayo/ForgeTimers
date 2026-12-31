@@ -15,9 +15,12 @@ export declare const INTERVAL_NAME = "smoke-interval";
 export declare const OVERDUE_NAME = "smoke-overdue";
 export declare const CRON_NAME = "smoke-cron";
 export declare const PAUSED_NAME = "smoke-paused";
+export declare const REPLY_NAME = "smoke-reply";
 /** Stand-in channel and the message ID it returns, so the checks post nothing to Discord. */
 export declare const CHANNEL = "100000000000000001";
 export declare const MESSAGE = "100000000000000002";
+/** Message ID that the stand-in interaction returns. A reply sent to the channel returns `MESSAGE` instead. */
+export declare const REPLY = "100000000000000003";
 export declare const SPEED: number;
 /** Downtime between the two startups in milliseconds, already divided by `SMOKE_SPEED`. */
 export declare const DOWNTIME: number;
@@ -46,6 +49,8 @@ export declare function readPlan(): ISmokePlan | null;
 export declare function clearPlan(): void;
 export declare const TIMEOUT_CODE = "$smokeReport[timeout]$let[sent;$sendMessage[100000000000000001;ForgeTimers restart check;true]]$smokeReport[sent:$get[sent]]";
 export declare const SEED_CODE: string;
+/** Code of the stand-in button press. Its timer is due during the downtime, so the second startup has to reply. */
+export declare const PRESS_CODE: string;
 /**
  * Checks the paused state after restart before testing whether the timer resumes.
  */

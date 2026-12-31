@@ -11,6 +11,12 @@ import { setLongTimeout } from "../../functions/longTimers"
 import { emitSafely } from "../../functions/emitSafely"
 import { copyId, sameTimer } from "../../functions/migration"
 
+/** A timer callback with the timer object that its code reads. */
+export interface ITimerRun {
+    timer: Timer
+    run: Runner
+}
+
 export class TimerScheduler {
     private changedDuringRestore?: Set<string>
     public constructor(
@@ -38,6 +44,9 @@ export class TimerScheduler {
 
     /** Current claim on each timer name. `executing` marks a running timeout and does not pass to its replacement. */
     private readonly activeClaims = new Map<string, { claim: string; timer: Timer; executing?: boolean }>()
+
+    /** Callbacks of scheduled and paused timers. They keep interaction data that a record does not restore. */
+    private readonly runs = new Map<string, ITimerRun>()
 
     /** Most recent queued write for each timer. */
     private readonly writes = new Map<string, Promise<void>>()
@@ -211,8 +220,8 @@ export class TimerScheduler {
         }
     }
 
-    /** Checks for a schedule that a failed start must keep. A timeout that is already running has none left. */
-    private hasSchedule(timer: Timer) {
+    /** Checks for a schedule that a start replaces. A timeout that is already running has none left. */
+    public hasSchedule(timer: Timer) {
         return this.isLive(timer.kind, timer.name) && !this.isExecuting(timer)
     }
 
@@ -445,7 +454,30 @@ export class TimerScheduler {
      * Invalidates callbacks that still hold the current claim for this timer.
      */
     private releaseClaim(kind: TimerKind, name: string) {
-        this.activeClaims.delete(Timer.idOf(kind, name))
+        const id = Timer.idOf(kind, name)
+        this.activeClaims.delete(id)
+        this.runs.delete(id)
+    }
+
+    /** Returns the callback of a scheduled or paused timer unless the record belongs to another timer. */
+    public getRun({ id, timestamp }: Timer) {
+        const current = this.runs.get(id)
+        return current?.timer.timestamp === timestamp ? current : undefined
+    }
+
+    /**
+     * Applies a saved change to the schedule. A paused timer keeps only its callback.
+     * @param timer Changed timer.
+     * @param current Callback to keep, if any.
+     */
+    public updateSchedule(timer: Timer, current?: ITimerRun) {
+        this.clear(timer.kind, timer.name)
+        if (!current) return
+
+        Object.assign(current.timer, timer)
+        this.unsaved.delete(current.timer)
+        if (timer.isPaused()) this.runs.set(timer.id, current)
+        else this.scheduleTimer(current.timer, current.run)
     }
 
     /**
@@ -481,6 +513,7 @@ export class TimerScheduler {
         }
 
         this.activeClaims.clear()
+        this.runs.clear()
     }
 
     public async cancelLocalTimers(read: (kind: TimerKind, name: string) => Promise<Timer | null | void>) {
@@ -510,6 +543,7 @@ export class TimerScheduler {
             }
 
             this.activeClaims.clear()
+            this.runs.clear()
         }
 
         await disarm()
@@ -550,6 +584,7 @@ export class TimerScheduler {
      */
     public scheduleTimer(timer: Timer, run: Runner) {
         const owns = this.acquireClaim(timer)
+        this.runs.set(timer.id, { timer, run })
 
         switch (timer.kind) {
             case TimerKind.interval:

@@ -32,7 +32,7 @@ To load event commands from a directory, use `timers.commands.load("events")`.
 | `timerPause` | A timer was paused. | |
 | `timerResume` | A paused timer resumed. | |
 | `timerRestore` | A stored timer was restored after a restart. | `overdueBy` (ms) |
-| `timerDrop` | A stored timer was discarded without running, e.g. because it expired or failed to compile. | `dropReason`, `overdueBy` when expired |
+| `timerDrop` | A stored timer was discarded instead of running, e.g. because it expired, failed to compile or was interrupted while running at the previous startup. | `dropReason`, `overdueBy` when expired |
 | `timersReady` | The initial scan and any replays completed. Skipped if storage setup fails or stored timers cannot be read. | `restored`, `dropped` |
 | `databaseConnect` | Storage is ready for writes. | |
 | `databaseFail` | Storage setup or migration failed, or stored timers could not be read at startup. | `failReason` |

@@ -30,6 +30,28 @@ const stored = (kind, duration, dueIn, name = "n") => (0, harness_1.persist)(new
             channels.fetch = fetch;
         }
     });
+    (0, node_test_1.it)("runs at the next startup if the process stops during a Discord fetch", async () => {
+        await stored(harness_1.TimerKind.timeout, 1000, -1000);
+        const channels = harness.client.channels;
+        const fetch = channels.fetch;
+        let left = null;
+        try {
+            channels.fetch = async () => {
+                left = await harness_1.Database.get(harness_1.TimerKind.timeout, "n");
+                harness.disarm();
+                return { id: "chan-1" };
+            };
+            await harness.ready();
+            strict_1.default.deepEqual(harness_1.marks, []);
+        }
+        finally {
+            channels.fetch = fetch;
+        }
+        // A stopped process cannot clean up, so the next one reads the record as it was during the request
+        await harness_1.Database.set(left);
+        await harness.ready();
+        strict_1.default.deepEqual(harness_1.marks, ["n"]);
+    });
     (0, node_test_1.it)("keeps the record when Discord is merely unreachable", async () => {
         for (const err of [
             (0, harness_1.apiError)(500, 0, "Internal Server Error"),
@@ -105,6 +127,8 @@ const stored = (kind, duration, dueIn, name = "n") => (0, harness_1.persist)(new
             delete harness.client.options.restrictions;
             harness.ext.emitter.off("timerFire", onFire);
         }
+        await harness.ready();
+        strict_1.default.deepEqual(harness_1.marks, ["ran"], "the next startup did not run it");
     });
     (0, node_test_1.it)("warns about a blocked interval once and runs it as soon as it is allowed", async (t) => {
         const warn = t.mock.method(forgescript_1.Logger, "warn", () => undefined);
@@ -335,6 +359,80 @@ const stored = (kind, duration, dueIn, name = "n") => (0, harness_1.persist)(new
             strict_1.default.deepEqual(harness_1.marks, ["author:"]);
         });
     }
+});
+(0, node_test_1.describe)("a timer scheduled from an interaction", () => {
+    const press = (code, origin = {}) => (0, harness_1.run)(harness, `$setTimeout[${code};1h;n]`, Object.create(discord_js_1.ButtonInteraction.prototype, {
+        id: { value: "click-1" },
+        token: { value: "token-1" },
+        user: { value: { id: "user-1" } },
+        channel: { value: origin.channel ?? { id: "chan-1" } },
+        guild: { value: origin.guild ?? null },
+        message: { value: origin.message ?? null },
+    }));
+    const restart = async () => {
+        const timer = await harness_1.Database.get(harness_1.TimerKind.timeout, "n");
+        harness.disarm();
+        await (0, harness_1.persist)(timer, Date.now() - 1000);
+        await harness.ready();
+    };
+    const recordReplies = ({ mock }) => {
+        const replies = [];
+        const record = (webhook, kind, { content, flags }) => void replies.push([webhook.id, webhook.token, kind, content, Number(flags ?? 0)]);
+        mock.method(discord_js_1.InteractionWebhook.prototype, "send", async function (options) {
+            record(this, "follow-up", options);
+        });
+        mock.method(discord_js_1.InteractionWebhook.prototype, "editMessage", async function (id, options) {
+            record(this, id, options);
+        });
+        return replies;
+    };
+    (0, node_test_1.it)("answers the interaction after a restart", async (t) => {
+        const replies = recordReplies(t);
+        await press("$interactionReply[reply]$ephemeral$interactionFollowUp[secret]");
+        await restart();
+        strict_1.default.deepEqual(replies, [
+            ["app-1", "token-1", "@original", "reply", 0],
+            ["app-1", "token-1", "follow-up", "secret", discord_js_1.MessageFlags.Ephemeral],
+        ]);
+    });
+    (0, node_test_1.it)("answers the interaction when $executeTimer runs it", async (t) => {
+        const replies = recordReplies(t);
+        await press("$interactionReply[reply]");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$executeTimer[timeout;n]"), "true");
+        strict_1.default.deepEqual(replies, [["app-1", "token-1", "@original", "reply", 0]]);
+    });
+    (0, node_test_1.it)("still knows its message, channel, guild and user after a restart", async () => {
+        const message = Object.create(discord_js_1.Message.prototype, { id: { value: "msg-1" } });
+        const channel = { id: "chan-msg", messages: { fetch: async () => message } };
+        harness.channels.set("chan-msg", channel);
+        harness.guilds.add("guild-1");
+        harness.users.set("user-1", { id: "user-1" });
+        await press("$testMark[$messageID $channelID $guildID $authorID]", {
+            channel,
+            guild: { id: "guild-1" },
+            message,
+        });
+        await restart();
+        strict_1.default.deepEqual(harness_1.marks, ["msg-1 chan-msg guild-1 user-1"]);
+    });
+    (0, node_test_1.it)("runs code that reads missing interaction data after a restart", async () => {
+        harness.client.applicationCommands = new forgescript_1.ApplicationCommandManager(harness.client);
+        await press("$testMark[$hasEntitlement[1]|$applicationCommandDisplay]");
+        await restart();
+        strict_1.default.deepEqual(harness_1.marks, ["false|"]);
+    });
+    (0, node_test_1.it)("passes the interaction on to a timer that the restored code starts", async () => {
+        await press("$setTimeout[$testMark[next];1h;next]");
+        await restart();
+        const next = await harness_1.Database.get(harness_1.TimerKind.timeout, "next");
+        strict_1.default.deepEqual(next?.vars?.interaction, { id: "click-1", token: "token-1" });
+    });
+    (0, node_test_1.it)("keeps the token out of $interactionRawData", async () => {
+        await press("$testMark[$interactionRawData]");
+        await restart();
+        strict_1.default.match(harness_1.marks[0], /click-1/);
+        strict_1.default.doesNotMatch(harness_1.marks[0], /client|token/);
+    });
 });
 (0, node_test_1.describe)("the user who scheduled a timer", () => {
     const hosted = (guildID = null) => (0, harness_1.persist)(new harness_1.Timer({

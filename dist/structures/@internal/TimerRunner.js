@@ -48,7 +48,7 @@ class TimerRunner {
         let command = null;
         let localFunctions;
         let blocked = false;
-        const run = async (owns) => {
+        const run = async (owns, prepare) => {
             if (!resolved?.complete) {
                 const attempt = await this.resolveExecutionContext(timer);
                 if (!attempt.ok) {
@@ -59,6 +59,7 @@ class TimerRunner {
                 // The command path remains fixed for the lifetime of the runner
                 command = this.getCommand(timer);
             }
+            await prepare?.();
             if (owns && !owns())
                 return { ran: false };
             localFunctions ??= (0, PersistedVars_1.rehydrateLocalFunctions)(timer.vars?.localFunctions, timer.path, `${timer.kind} "${timer.name}"`);
@@ -138,7 +139,39 @@ class TimerRunner {
                     ? targetAuthor
                     : await optional(this.client.users.fetch(timer.authorID));
         }
-        return { ok: true, resolved: { obj, author, authorMember, complete } };
+        const resolved = { obj, author, authorMember, complete };
+        if (timer.vars?.interaction)
+            resolved.obj = this.rebuildInteraction(timer, timer.vars.interaction, resolved);
+        return { ok: true, resolved };
+    }
+    /**
+     * Rebuilds the interaction that scheduled a timer. ForgeScript would send its private replies to a channel target
+     * as public messages. It can only send, edit and delete replies because the record has no options or custom ID.
+     * @param timer Timer about to run.
+     * @param stored ID and token of the interaction.
+     * @param resolved Target and user found for the timer.
+     */
+    rebuildInteraction(timer, { id, token }, { obj, author, authorMember }) {
+        const applicationId = this.client.application.id;
+        // $interactionRawData returns all enumerable fields
+        const interaction = Object.create(discord_js_1.CommandInteraction.prototype, {
+            client: { value: this.client },
+            token: { value: token },
+        });
+        return Object.assign(interaction, {
+            id,
+            applicationId,
+            type: discord_js_1.InteractionType.ApplicationCommand,
+            channelId: timer.channelID,
+            guildId: timer.guildID,
+            user: author,
+            member: authorMember,
+            message: obj instanceof discord_js_1.Message ? obj : null,
+            entitlements: new discord_js_1.Collection(),
+            webhook: new discord_js_1.InteractionWebhook(this.client, applicationId, token),
+            // Without a reply, Discord would have invalidated the token after three seconds
+            replied: true,
+        });
     }
     /**
      * Resolves the original message, its channel or the guild, in this order. Without any of them the target is empty.

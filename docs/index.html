@@ -51,7 +51,7 @@
 </ol>
 <hr>
 <h2 id="installation" class="tsd-anchor-link">Installation<a href="#installation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>ForgeTimers requires <strong>Node.js 22</strong> or later and <strong>ForgeScript 2.7.0</strong> or later.</p>
+<p>ForgeTimers requires <strong>Node.js 22.12</strong> or later and <strong>ForgeScript 2.7.0</strong> or later.</p>
 <p>Install ForgeTimers and one database extension. For ForgeDB with SQLite, run</p>
 <pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-2">forge.timers</span><span class="hl-1"> </span><span class="hl-2">@tryforge/forge.db</span><span class="hl-1"> </span><span class="hl-2">better-sqlite3</span>
 </code><button type="button">Copy</button></pre>
@@ -92,7 +92,7 @@
 
 <h2 id="usage" class="tsd-anchor-link">Usage<a href="#usage" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <h3 id="timeouts-and-intervals" class="tsd-anchor-link">Timeouts and Intervals<a href="#timeouts-and-intervals" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<p>ForgeTimers extends ForgeScript's <code>$setTimeout</code>, <code>$setInterval</code>, <code>$clearTimeout</code> and <code>$clearInterval</code>. Existing calls still work.</p>
+<p>ForgeTimers extends ForgeScript's <code>$setTimeout</code>, <code>$setInterval</code>, <code>$clearTimeout</code> and <code>$clearInterval</code>. Existing calls keep their syntax, but a new timer now replaces an earlier one of the same kind and name. Without ForgeTimers, both would run.</p>
 <pre><code class="js"><span class="hl-5">$setTimeout</span><span class="hl-1">[</span><span class="hl-5">$sendMessage</span><span class="hl-1">[</span><span class="hl-5">$channelID</span><span class="hl-1">;</span><span class="hl-5">Take</span><span class="hl-1"> </span><span class="hl-5">a</span><span class="hl-1"> </span><span class="hl-5">break</span><span class="hl-1">];1</span><span class="hl-5">h</span><span class="hl-1">;</span><span class="hl-5">reminder</span><span class="hl-1">]</span><br/><span class="hl-5">$setInterval</span><span class="hl-1">[</span><span class="hl-5">$sendMessage</span><span class="hl-1">[</span><span class="hl-5">$channelID</span><span class="hl-1">;</span><span class="hl-5">Daily</span><span class="hl-1"> </span><span class="hl-5">check</span><span class="hl-1">-</span><span class="hl-3">in</span><span class="hl-1">];24</span><span class="hl-5">h</span><span class="hl-1">;</span><span class="hl-5">daily</span><span class="hl-1">]</span>
 </code><button type="button">Copy</button></pre>
 
@@ -246,6 +246,7 @@ Leave <code>pruneUnknownGuilds</code> disabled when sharding. A guild may belong
 </tbody>
 </table>
 <p>A timer due next week is unaffected by a week of downtime. If a timer exceeds <code>maxOverdue</code>, ForgeTimers discards a timeout and skips all missed runs for an interval or cron job. The next interval starts a full period after startup. A cron job resumes at the next match. Otherwise, intervals retain their original schedule.</p>
+<p>If the bot stops while the code of a named timeout is running, that code starts over at the next startup. An overdue timeout gets one attempt at startup. If the bot stops during that run, the following startup discards the timeout. Interrupted runs of intervals and cron jobs are not repeated.</p>
 <div class="tsd-alert tsd-alert-warning"><div class="tsd-alert-title"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="assets/icons.svg#icon-alertWarning"></use></svg><span>Warning</span></div><p>
 A one-minute interval can replay 1,440 missed runs after a day offline. Use a finite <code>restoredTicksLimit</code> to cap the number of runs and <code>maxOverdue</code> to skip an expired backlog.</p>
 </div>
@@ -253,6 +254,7 @@ A one-minute interval can replay 1,440 missed runs after a day offline. Use a fi
 <ul>
 <li>If Discord temporarily fails to return the channel, a restored timeout waits for the next restart. Intervals and cron jobs retry on the next tick. The same applies while <code>guildOnly</code>, <code>allowBots</code> or <code>restrictions</code> block the command.</li>
 <li>A restored timer still runs if its original message, user or channel no longer exists.</li>
+<li>Functions such as <code>$interactionReply</code> still reply to the original interaction because ForgeTimers stores its token with the timer. Other interaction data, such as <code>$customID</code> and <code>$option</code>, is not restored. Discord accepts replies for 15 minutes after the interaction, with or without a restart, so use <code>$sendMessage</code> in longer timers.</li>
 </ul>
 <h3 id="per-timer-options" class="tsd-anchor-link">Per-Timer Options<a href="#per-timer-options" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>Optional arguments are marked with <code>?</code>. Leave an option blank to inherit its default for that timer kind.</p>

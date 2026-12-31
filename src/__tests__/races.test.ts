@@ -475,6 +475,17 @@ describe("the claim a name is on", () => {
         await run(harness, "$clearInterval[beat]")
         assert.equal(claims(), 0)
     })
+
+    for (const end of ["$clearTimeout[n]", "$wipeTimers"]) {
+        it(`leaves no code of a paused timer behind after ${end}`, async () => {
+            const runs = harness.ext.timersManager["scheduler"]["runs"]
+            await run(harness, "$setTimeout[$testMark[x];1h;n]$pauseTimer[timeout;n]")
+            assert.equal(runs.size, 1, "it has to be there when the timer resumes")
+
+            await run(harness, end)
+            assert.equal(runs.size, 0)
+        })
+    }
 })
 
 describe("cancelling while startup is writing", () => {

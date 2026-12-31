@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TimerRestorer = void 0;
 const discord_js_1 = require("discord.js");
+const promises_1 = require("node:timers/promises");
 const Database_1 = require("../Database");
 const Timer_1 = require("../Timer");
 const TimerCoordinator_1 = require("./TimerCoordinator");
@@ -18,6 +19,8 @@ class TimerRestorer {
     runner;
     scheduler;
     coordinator;
+    /** Resolves once the code of the last marked timeout has started. */
+    lastStart = Promise.resolve();
     constructor(client, timers, runner, scheduler, coordinator) {
         this.client = client;
         this.timers = timers;
@@ -125,6 +128,9 @@ class TimerRestorer {
             return `guild ${timer.guildID} is not one this process is in`;
         if (config.persist === false)
             return `persist is off for ${timer.kind}s`;
+        // A different deadline means the timeout was rescheduled after the interruption
+        if (timer.config?.started === timer.fireAt)
+            return "the bot stopped while it was running";
         return timer.kind === Timer_1.TimerKind.cron ? this.getCronError(timer) : null;
     }
     /** Returns true for restored timers, false for deleted records and undefined for skipped records. */
@@ -213,8 +219,35 @@ class TimerRestorer {
             this.scheduler.scheduleTimer(timer, run);
             return true;
         }
-        dueNow.push(this.scheduler.reserveReplay(timer, (owns) => this.scheduler.runTimeout(timer, run, owns)));
+        dueNow.push(this.scheduler.reserveReplay(timer, (owns) => this.scheduler.runTimeout(timer, () => this.runLastTime(timer, run, owns), owns)));
         return true;
+    }
+    /**
+     * Runs an overdue timeout and marks its record right before the code starts.
+     * Code that stops the process would otherwise run again at every startup.
+     * @param timer Timeout that was due before startup.
+     * @param run Timeout callback.
+     * @param owns Checks whether the claim is still valid.
+     */
+    async runLastTime(timer, run, owns) {
+        const started = Timer_1.Timer.from({ ...timer, config: { ...timer.config, started: timer.fireAt } });
+        const replace = (expected, record) => this.scheduler
+            .queueWrite(timer.kind, timer.name, () => Database_1.Database.replace(expected, record))
+            .catch(Logger_1.Logger.error);
+        const outcome = await run(owns, () => {
+            const turn = this.lastStart.then(async () => {
+                if (owns())
+                    await replace(timer, started);
+            });
+            // If this code stops the process, timeouts that have not started must stay unmarked.
+            // Before the next mark, the second turn runs code that has finished its $wait
+            this.lastStart = turn.then(() => (0, promises_1.setImmediate)()).then(() => (0, promises_1.setImmediate)());
+            return turn;
+        });
+        // ForgeScript can block the command after the record is marked
+        if (!outcome.ran)
+            await replace(started, timer);
+        return outcome;
     }
     /**
      * Skips expired ticks, replays missed ticks up to the limit and schedules the next run.

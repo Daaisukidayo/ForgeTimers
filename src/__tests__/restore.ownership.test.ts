@@ -10,6 +10,7 @@ import {
     marks,
     patchDatabase,
     persist,
+    restoreDatabase,
     run,
     TestHarness,
     Timer,
@@ -1054,6 +1055,24 @@ describe("wiping timers armed in another process", () => {
             assert.ok(await waitFor(() => marks.includes("n")))
         })
     }
+
+    it("checks the record again once a failed change is repeated", async () => {
+        await arm(TimerKind.timeout, 60_000)
+        const manager = harness.ext.timersManager
+        patchDatabase("set", () => async () => {
+            patchDatabase("get", () => async () => {
+                throw new Error("Connection lost.")
+            })
+            throw new Error("Connection lost.")
+        })
+        assert.equal(await manager.extend(TimerKind.timeout, "n", 1000), false)
+        restoreDatabase()
+
+        assert.ok(await manager.reschedule(TimerKind.timeout, "n", 200))
+        await Database.wipe()
+        assert.ok(await waitFor(() => !manager.isLive(TimerKind.timeout, "n")), "the timer is still active")
+        assert.deepEqual(marks, [])
+    })
 
     it("starts a timer if the coordinator's reply is lost", { timeout: 5000 }, async () => {
         const restoreTimeout = loseTurnReply()

@@ -6,10 +6,17 @@ export interface IPersistedLocalFunction {
     args: string[]
 }
 
+/** Interaction that scheduled the timer. Discord accepts replies with its token for 15 minutes. */
+export interface IPersistedInteraction {
+    id: string
+    token: string
+}
+
 export interface IPersistedVars {
     keywords?: Record<string, unknown>
     environment?: Record<string, unknown>
     localFunctions?: Record<string, IPersistedLocalFunction>
+    interaction?: IPersistedInteraction
 }
 
 /** Version 0 used plain JSON. Version 1 tags dates, maps, sets, regular expressions and big integers and skips individual unsupported values. */

@@ -40,7 +40,7 @@ const databases = migrateFrom && migrateFrom !== storage ? [databaseFor(storage)
 const client = new forgescript_1.ForgeClient({
     logLevel: forgescript_1.LogPriority.High,
     intents: ["Guilds", "MessageContent", "GuildMessages", "DirectMessages"],
-    events: ["clientReady", "messageCreate"],
+    events: ["clientReady", "messageCreate", "interactionCreate"],
     extensions: [...databases, timer],
     mobile: true,
     prefixes: ["!", "<@$botID>"],
@@ -91,7 +91,21 @@ if (smoke) {
         messages: {},
         send: async () => ({ id: smoke_1.MESSAGE }),
     }));
-    client.once(discord_js_1.Events.ClientReady, () => void (0, smoke_1.runSmoke)(plan));
+    // Discord sends an interaction only after a click, so stand-ins press the button and receive the reply
+    client.commands.add({ type: discord_js_1.Events.InteractionCreate, code: smoke_1.PRESS_CODE });
+    Object.assign(discord_js_1.InteractionWebhook.prototype, { editMessage: async () => ({ id: smoke_1.REPLY }) });
+    client.once(discord_js_1.Events.ClientReady, () => {
+        const press = Object.assign(Object.create(discord_js_1.ButtonInteraction.prototype), {
+            client,
+            id: "1",
+            token: "smoke",
+            type: discord_js_1.InteractionType.MessageComponent,
+            channelId: smoke_1.CHANNEL,
+        });
+        if (!plan)
+            client.emit(discord_js_1.Events.InteractionCreate, press);
+        void (0, smoke_1.runSmoke)(plan);
+    });
 }
 client.login();
 //# sourceMappingURL=client.js.map

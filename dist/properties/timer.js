@@ -111,7 +111,8 @@ exports.TimerProperties = (0, forgescript_1.defineProperties)({
     [TimerProperty.messageID]: (t) => t?.messageID,
     // Properties allows only primitive results, while callers serialize objects themselves
     [TimerProperty.args]: (t) => (t?.args ?? []),
-    [TimerProperty.config]: (t) => (t?.config ?? {}),
+    // `started` marks an overdue run and is not an override. JSON drops undefined values
+    [TimerProperty.config]: (t) => ({ ...t?.config, started: undefined }),
     [TimerProperty.data]: (t) => (t?.data ?? null),
 });
 //# sourceMappingURL=timer.js.map

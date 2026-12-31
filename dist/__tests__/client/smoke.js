@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.reports = exports.EVENT_MESSAGE_CODE = exports.eventCode = exports.VERIFY_CODE = exports.SEED_CODE = exports.TIMEOUT_CODE = exports.TOLERANCE = exports.CARRIED = exports.OVERDUE_DELAY = exports.PAUSED_DELAY = exports.CRON_EXPRESSION = exports.CRON_SECONDS = exports.INTERVAL_TICK = exports.TIMEOUT_DELAY = exports.DOWNTIME = exports.SPEED = exports.MESSAGE = exports.CHANNEL = exports.PAUSED_NAME = exports.CRON_NAME = exports.OVERDUE_NAME = exports.INTERVAL_NAME = exports.TIMEOUT_NAME = exports.CHECK_FAILED = exports.CHECK_OK = exports.FAIL = exports.PASS = exports.SEEDED = exports.bold = exports.grey = exports.cyan = exports.yellow = exports.red = exports.green = void 0;
+exports.reports = exports.EVENT_MESSAGE_CODE = exports.eventCode = exports.VERIFY_CODE = exports.PRESS_CODE = exports.SEED_CODE = exports.TIMEOUT_CODE = exports.TOLERANCE = exports.CARRIED = exports.OVERDUE_DELAY = exports.PAUSED_DELAY = exports.CRON_EXPRESSION = exports.CRON_SECONDS = exports.INTERVAL_TICK = exports.TIMEOUT_DELAY = exports.DOWNTIME = exports.SPEED = exports.REPLY = exports.MESSAGE = exports.CHANNEL = exports.REPLY_NAME = exports.PAUSED_NAME = exports.CRON_NAME = exports.OVERDUE_NAME = exports.INTERVAL_NAME = exports.TIMEOUT_NAME = exports.CHECK_FAILED = exports.CHECK_OK = exports.FAIL = exports.PASS = exports.SEEDED = exports.bold = exports.grey = exports.cyan = exports.yellow = exports.red = exports.green = void 0;
 exports.readPlan = readPlan;
 exports.clearPlan = clearPlan;
 exports.report = report;
@@ -28,9 +28,12 @@ exports.INTERVAL_NAME = "smoke-interval";
 exports.OVERDUE_NAME = "smoke-overdue";
 exports.CRON_NAME = "smoke-cron";
 exports.PAUSED_NAME = "smoke-paused";
+exports.REPLY_NAME = "smoke-reply";
 /** Stand-in channel and the message ID it returns, so the checks post nothing to Discord. */
 exports.CHANNEL = "100000000000000001";
 exports.MESSAGE = "100000000000000002";
+/** Message ID that the stand-in interaction returns. A reply sent to the channel returns `MESSAGE` instead. */
+exports.REPLY = "100000000000000003";
 exports.SPEED = Math.max(1, Number(process.env.SMOKE_SPEED ?? 2));
 /** Time in milliseconds reserved for the second login, including possible Discord rate limits. */
 const BOOT_BUDGET = Number(process.env.SMOKE_BOOT_BUDGET ?? 25_000);
@@ -75,6 +78,9 @@ exports.SEED_CODE = `$let[carried;${exports.CARRIED}]` +
     `$setCron[$smokeReport[cron];${exports.CRON_EXPRESSION};${exports.CRON_NAME}]` +
     `$setTimeout[$smokeReport[woken];${exports.PAUSED_DELAY};${exports.PAUSED_NAME}]$pauseTimer[timeout;${exports.PAUSED_NAME}]` +
     `$smokeReport[seeded]`;
+/** Code of the stand-in button press. Its timer is due during the downtime, so the second startup has to reply. */
+exports.PRESS_CODE = `$setTimeout[$let[id;$interactionReply[ForgeTimers reply check;true]]$smokeReport[replied:$get[id]];${exports.OVERDUE_DELAY};${exports.REPLY_NAME}]` +
+    `$smokeReport[pressed]`;
 /**
  * Checks the paused state after restart before testing whether the timer resumes.
  */
@@ -110,9 +116,9 @@ async function runSmoke(plan) {
     }
 }
 async function seed() {
-    const scheduled = await until(() => seen("seeded"), 30_000);
+    const scheduled = await until(() => seen("seeded") && seen("pressed"), 30_000);
     if (!scheduled)
-        throw new Error("The clientReady command never scheduled the smoke timers.");
+        throw new Error("The commands never scheduled the smoke timers.");
     const row = await structures_1.Database.get(structures_1.TimerKind.timeout, exports.TIMEOUT_NAME);
     if (!row)
         throw new Error(`${exports.TIMEOUT_NAME} was scheduled but never persisted.`);
@@ -198,6 +204,7 @@ async function verify(plan) {
     // The stand-in channel's message ID confirms that $sendMessage reached it
     const sent = seen("sent", bootedAt)?.label.split(":")[1];
     const eventSent = seen("event-message", bootedAt)?.label.split(":")[1];
+    const replied = seen("replied", bootedAt)?.label.split(":")[1];
     const checks = [
         ["the timeout ran after the restart", !!fired],
         [`it ran on its original deadline (drift ${drift ?? "n/a"}ms)`, drift !== null && Math.abs(drift) <= exports.TOLERANCE],
@@ -219,6 +226,7 @@ async function verify(plan) {
         ["the run was reported as well", !!fireEvent],
         ["it sent its message", sent === exports.MESSAGE],
         ["the event command sent one too", eventSent === exports.MESSAGE],
+        ["the timer from a button press replied to its interaction", replied === exports.REPLY],
     ];
     for (const [what, ok] of checks)
         console.log(`${ok ? (0, exports.green)(exports.CHECK_OK) : (0, exports.red)(exports.CHECK_FAILED)} ${what}`);
@@ -228,6 +236,7 @@ async function verify(plan) {
     await structures_1.Database.delete(structures_1.TimerKind.interval, exports.INTERVAL_NAME).catch(() => undefined);
     await structures_1.Database.delete(structures_1.TimerKind.cron, exports.CRON_NAME).catch(() => undefined);
     await structures_1.Database.delete(structures_1.TimerKind.timeout, exports.PAUSED_NAME).catch(() => undefined);
+    await structures_1.Database.delete(structures_1.TimerKind.timeout, exports.REPLY_NAME).catch(() => undefined);
     const passed = checks.every(([, ok]) => ok);
     console.log(passed ? (0, exports.green)(exports.PASS) : (0, exports.red)(exports.FAIL));
     process.exit(passed ? 0 : 1);

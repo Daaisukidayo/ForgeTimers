@@ -26,10 +26,14 @@ export const INTERVAL_NAME = "smoke-interval"
 export const OVERDUE_NAME = "smoke-overdue"
 export const CRON_NAME = "smoke-cron"
 export const PAUSED_NAME = "smoke-paused"
+export const REPLY_NAME = "smoke-reply"
 
 /** Stand-in channel and the message ID it returns, so the checks post nothing to Discord. */
 export const CHANNEL = "100000000000000001"
 export const MESSAGE = "100000000000000002"
+
+/** Message ID that the stand-in interaction returns. A reply sent to the channel returns `MESSAGE` instead. */
+export const REPLY = "100000000000000003"
 
 export const SPEED = Math.max(1, Number(process.env.SMOKE_SPEED ?? 2))
 
@@ -98,6 +102,11 @@ export const SEED_CODE =
     `$setTimeout[$smokeReport[woken];${PAUSED_DELAY};${PAUSED_NAME}]$pauseTimer[timeout;${PAUSED_NAME}]` +
     `$smokeReport[seeded]`
 
+/** Code of the stand-in button press. Its timer is due during the downtime, so the second startup has to reply. */
+export const PRESS_CODE =
+    `$setTimeout[$let[id;$interactionReply[ForgeTimers reply check;true]]$smokeReport[replied:$get[id]];${OVERDUE_DELAY};${REPLY_NAME}]` +
+    `$smokeReport[pressed]`
+
 /**
  * Checks the paused state after restart before testing whether the timer resumes.
  */
@@ -141,8 +150,8 @@ export async function runSmoke(plan: ISmokePlan | null) {
 }
 
 async function seed() {
-    const scheduled = await until(() => seen("seeded"), 30_000)
-    if (!scheduled) throw new Error("The clientReady command never scheduled the smoke timers.")
+    const scheduled = await until(() => seen("seeded") && seen("pressed"), 30_000)
+    if (!scheduled) throw new Error("The commands never scheduled the smoke timers.")
 
     const row = await Database.get(TimerKind.timeout, TIMEOUT_NAME)
     if (!row) throw new Error(`${TIMEOUT_NAME} was scheduled but never persisted.`)
@@ -248,6 +257,7 @@ async function verify(plan: ISmokePlan) {
     // The stand-in channel's message ID confirms that $sendMessage reached it
     const sent = seen("sent", bootedAt)?.label.split(":")[1]
     const eventSent = seen("event-message", bootedAt)?.label.split(":")[1]
+    const replied = seen("replied", bootedAt)?.label.split(":")[1]
 
     const checks = [
         ["the timeout ran after the restart", !!fired],
@@ -270,6 +280,7 @@ async function verify(plan: ISmokePlan) {
         ["the run was reported as well", !!fireEvent],
         ["it sent its message", sent === MESSAGE],
         ["the event command sent one too", eventSent === MESSAGE],
+        ["the timer from a button press replied to its interaction", replied === REPLY],
     ] as const
 
     for (const [what, ok] of checks) console.log(`${ok ? green(CHECK_OK) : red(CHECK_FAILED)} ${what}`)
@@ -280,6 +291,7 @@ async function verify(plan: ISmokePlan) {
     await Database.delete(TimerKind.interval, INTERVAL_NAME).catch(() => undefined)
     await Database.delete(TimerKind.cron, CRON_NAME).catch(() => undefined)
     await Database.delete(TimerKind.timeout, PAUSED_NAME).catch(() => undefined)
+    await Database.delete(TimerKind.timeout, REPLY_NAME).catch(() => undefined)
 
     const passed = checks.every(([, ok]) => ok)
     console.log(passed ? green(PASS) : red(FAIL))

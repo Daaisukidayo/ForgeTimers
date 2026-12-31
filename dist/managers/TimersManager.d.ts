@@ -46,6 +46,12 @@ export declare class TimersManager {
     private updateTimer;
     /** Checks whether the record belongs to a timer that replaced the active one in another manager. */
     private isReplaced;
+    /**
+     * Saves a changed timer and updates its schedule.
+     * @param timer Changed timer.
+     * @param operation Operation name for the warning if the timer cannot run. Omit to skip this check for a pause.
+     * @returns Whether the change was saved.
+     */
     private saveTimerChanges;
     /** Checks for an active timer on any reachable shard. Returns false if routing fails. */
     isRunning(kind: TimerKind, name: string): Promise<boolean>;
@@ -60,7 +66,8 @@ export declare class TimersManager {
     cancelMatchingTimer(kind: TimerKind, name: string, filters?: ITimerFilter[]): Promise<IStopResult>;
     private cancelTimer;
     /**
-     * Changes the duration without modifying other options. Rejects crons, running timeouts and invalid code.
+     * Changes the duration without modifying other options. Rejects crons and running timeouts, and invalid code if the
+     * original callback is gone.
      * @param duration New delay or tick length, in ms.
      * @returns Whether the stored schedule changed.
      */
@@ -68,7 +75,7 @@ export declare class TimersManager {
     private rescheduleTimer;
     /**
      * Shifts the next deadline by `delta` without changing the schedule. Overdue timers count from now.
-     * Rejects running timeouts, invalid code and negative adjustments to cron timers.
+     * Rejects running timeouts, negative adjustments to cron timers and invalid code if the original callback is gone.
      * @param delta Adjustment in whole milliseconds. Negative values advance the deadline.
      * @returns Whether the stored schedule changed.
      */
