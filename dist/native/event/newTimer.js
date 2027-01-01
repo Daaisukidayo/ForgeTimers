@@ -5,10 +5,19 @@ const timer_1 = require("../../properties/timer");
 exports.default = new forgescript_1.NativeFunction({
     name: "$newTimer",
     version: "2.0.0",
-    description: "Retrieves a timer as the event left it",
+    description: "Retrieves new data from an event whose context was a timer instance",
     unwrap: true,
     brackets: true,
-    args: [forgescript_1.Arg.requiredEnum(timer_1.TimerProperty, "property", "The property to pull")],
+    args: [
+        {
+            name: "property",
+            description: "The property to pull",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.Enum,
+            enum: timer_1.TimerProperty,
+        },
+    ],
     output: [forgescript_1.ArgType.Json, forgescript_1.ArgType.Unknown],
     execute(ctx, [property]) {
         const fresh = ctx.states?.timer?.new;

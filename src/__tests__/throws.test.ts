@@ -2,13 +2,13 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { Database, marks, persist, run, TestHarness, Timer, TimerKind, useHarness, waitFor } from "./support/harness"
 import { TimerEvent } from "../types"
-import { Logger } from "../functions/logger"
+import { Logger } from "../structures/@internal/Logger"
 
 let harness: TestHarness
 
 useHarness((booted) => (harness = booted))
 
-/** Listens for an event, throws, and hands back whatever the logger was told while it did. */
+/** Registers a listener that throws and captures the resulting log output. */
 async function withThrowingListener(event: TimerEvent, work: (failed: unknown[]) => Promise<void>) {
     const failed: unknown[] = []
     const error = Logger.error
@@ -35,7 +35,7 @@ describe("an event listener that throws", () => {
             assert.ok(await waitFor(() => marks.includes("ran"), 2000), "the timer never ran")
             assert.ok(await waitFor(() => failed.length > 0, 1000), "the throw was swallowed without a word")
 
-            // with the record left behind it would be restored, and fire again, on the next boot
+            // A retained record would cause the timeout to run again after restart
             assert.ok(
                 await waitFor(async () => !(await Database.get(TimerKind.timeout, "live")), 1000),
                 "the throw stopped the timeout from giving up its record"

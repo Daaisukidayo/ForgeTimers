@@ -1,5 +1,5 @@
-import { Arg, ArgType, NativeFunction } from "@tryforge/forgescript"
-import { ForgeTimers, TimerKind } from "../.."
+import { ArgType, NativeFunction } from "@tryforge/forgescript"
+import { TimerKind } from "../../structures"
 
 export default new NativeFunction({
     name: "$executeTimer",
@@ -9,12 +9,25 @@ export default new NativeFunction({
     unwrap: true,
     brackets: true,
     args: [
-        Arg.requiredEnum(TimerKind, "kind", "The kind of the timer to run"),
-        Arg.requiredString("name", "The name of the timer to run"),
+        {
+            name: "kind",
+            description: "The kind of the timer to run",
+            rest: false,
+            required: true,
+            type: ArgType.Enum,
+            enum: TimerKind,
+        },
+        {
+            name: "name",
+            description: "The name of the timer to run",
+            rest: false,
+            required: true,
+            type: ArgType.String,
+        },
     ],
     output: ArgType.Boolean,
     async execute(ctx, [kind, name]) {
-        const manager = ForgeTimers.of(ctx.client).timersManager
+        const manager = ctx.client.timers
         return this.success(await manager.execute(kind, name))
     },
 })

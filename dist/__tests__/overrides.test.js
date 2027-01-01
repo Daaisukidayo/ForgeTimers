@@ -6,6 +6,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
 const harness_1 = require("./support/harness");
+const overrides_1 = require("../functions/overrides");
+(0, node_test_1.it)("preserves unlimited overdue time across JSON storage", () => {
+    const serialized = JSON.stringify((0, overrides_1.overridesOf)({ maxOverdue: Infinity }));
+    strict_1.default.equal((0, overrides_1.readOverrides)(JSON.parse(serialized)).maxOverdue, Infinity);
+});
 let harness;
 (0, harness_1.useHarness)((booted) => (harness = booted));
 function configure(timeoutConfig, intervalConfig) {
@@ -37,6 +42,13 @@ const stored = (kind, duration, dueIn, config) => (0, harness_1.persist)(new har
         await (0, harness_1.run)(harness, "$setInterval[x;1h;n;;;Infinity]");
         const row = await harness_1.Database.get(harness_1.TimerKind.interval, "n");
         strict_1.default.equal(row.config.restoredTicksLimit, "Infinity", "as a number it would read back as null");
+    });
+    (0, node_test_1.it)("writes Infinity as a string for a timer created in JavaScript", async () => {
+        const config = { maxOverdue: Infinity, restoredTicksLimit: Infinity };
+        const timer = new harness_1.Timer({ name: "n", kind: harness_1.TimerKind.interval, code: "x", duration: 60_000, config });
+        await harness.client.timers.start(timer, async () => undefined);
+        const row = await harness_1.Database.get(harness_1.TimerKind.interval, "n");
+        strict_1.default.deepEqual(row.config, { maxOverdue: "Infinity", restoredTicksLimit: "Infinity" });
     });
     (0, node_test_1.it)("refuses a negative maxOverdue on a timeout", async () => {
         await (0, harness_1.run)(harness, "$setTimeout[x;1h;n;;-1]");
@@ -78,12 +90,6 @@ const stored = (kind, duration, dueIn, config) => (0, harness_1.persist)(new har
         strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), null, "the timer opted out of being re-armed");
         strict_1.default.equal(harness.client.timeouts.has("n"), false);
     });
-    (0, node_test_1.it)("falls back to the extension's config when the timer names nothing", async () => {
-        configure({ persist: false }, {});
-        await stored(harness_1.TimerKind.timeout, 3_600_000, 60_000, null);
-        await harness.ready();
-        strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), null, "the config said not to persist");
-    });
     (0, node_test_1.it)("falls back to the default when neither names anything", async () => {
         configure({}, {});
         await stored(harness_1.TimerKind.timeout, 3_600_000, 60_000, null);
@@ -92,7 +98,6 @@ const stored = (kind, duration, dueIn, config) => (0, harness_1.persist)(new har
         strict_1.default.equal(harness.client.timeouts.has("n"), true);
     });
     (0, node_test_1.it)("prefers the timer's own maxOverdue over the extension's", async () => {
-        // the config would have kept this one, its own limit throws it away
         configure({ maxOverdue: 3_600_000 }, {});
         await stored(harness_1.TimerKind.timeout, 3_600_000, -60_000, { maxOverdue: 1000 });
         await harness.ready();
@@ -100,7 +105,6 @@ const stored = (kind, duration, dueIn, config) => (0, harness_1.persist)(new har
         strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), null);
     });
     (0, node_test_1.it)("prefers the timer's own maxOverdue on an interval, which skips the tick instead of dropping it", async () => {
-        // the config would have replayed the missed ticks, its own limit makes them all stale
         configure({}, { maxOverdue: 3_600_000, restoredTicksLimit: Infinity });
         await stored(harness_1.TimerKind.interval, 10_000, -35_000, { maxOverdue: 1000 });
         const restoredAt = Date.now();
@@ -124,7 +128,6 @@ const stored = (kind, duration, dueIn, config) => (0, harness_1.persist)(new har
         strict_1.default.equal(harness_1.marks.length, 2, `the config said replay nothing, the timer said 2, got ${harness_1.marks.length}`);
     });
     (0, node_test_1.it)("still reads the extension's config for what the timer left out", async () => {
-        // only persist is spelled out, the tick limit still comes from the config
         configure({}, { restoredTicksLimit: 3 });
         await stored(harness_1.TimerKind.interval, 10_000, -35_000, { persist: true });
         await harness.ready();

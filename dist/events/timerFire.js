@@ -1,12 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-const managers_1 = require("../managers");
-exports.default = new managers_1.TimerEventHandler({
+const handlers_1 = require("../handlers");
+const runCommands_1 = require("../functions/runCommands");
+exports.default = new handlers_1.TimerEventHandler({
     name: "timerFire",
     version: "1.3.0",
-    description: "Triggered when a timer's code runs: a timeout going off, an interval ticking, or a cron coming round",
-    listener(environment) {
-        (0, managers_1.runCommands)(this, "timerFire", environment);
+    description: "This event is fired when a timeout, interval or cron timer runs its code",
+    listener(payload) {
+        (0, runCommands_1.runCommands)(this, "timerFire", payload);
     },
 });
 //# sourceMappingURL=timerFire.js.map

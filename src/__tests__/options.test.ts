@@ -3,7 +3,7 @@ import { beforeEach, describe, it } from "node:test"
 import { attach, Database, ITestClient, marks, Timer, TimerKind, useTempHome, waitFor } from "./support/harness"
 import { ForgeTimers } from ".."
 import { IForgeTimersOptions, TimerEvent } from "../types"
-import { Logger } from "../functions/logger"
+import { Logger } from "../structures/@internal/Logger"
 
 useTempHome("forgetimers-options")
 
@@ -12,7 +12,7 @@ beforeEach(async () => {
     await Database.wipe().catch(() => undefined)
 })
 
-/** What the extension said about the config, and what it did with the timers it found. */
+/** Starts an extension and restores the timers that `seed` stores. `said` holds the warnings logged while it opened. */
 async function boots(
     options: IForgeTimersOptions,
     seed: (harness: ITestClient) => Promise<void> = async () => undefined
@@ -63,17 +63,24 @@ describe("a config nobody meant to write", () => {
         harness.disarm()
     })
 
-    it("says a negative maxOverdue throws every late timer away, and then does it", async () => {
+    for (const options of [{ migrateFrom: "sqlite" }, { storage: "sqlite", migrateFrom: "forgedb" }]) {
+        it(`keeps timers persistent with ${JSON.stringify(options)}`, async () => {
+            const { said } = await boots(options as never)
+
+            assert.ok(said.some((line) => line.includes("sqlite") && line.includes("not a backend")))
+        })
+    }
+
+    it("says a negative maxOverdue is ignored, and runs the late timer", async () => {
         const { said, harness } = await boots({ timeoutConfig: { maxOverdue: -5 } }, async () => {
             await Database.set(late("n", 1000))
         })
 
         assert.ok(
-            said.some((line) => line.includes("maxOverdue") && line.includes("throws away")),
+            said.some((line) => line.includes("timeoutConfig.maxOverdue") && line.includes("ignored")),
             `nothing was said about it: ${said}`
         )
-        assert.ok(!(await waitFor(() => marks.includes("n"), 200)), "it ran anyway")
-        assert.equal(await Database.get(TimerKind.timeout, "n"), null, "and the record survived")
+        assert.ok(await waitFor(() => marks.includes("n")), "a limit nobody can mean dropped the timer")
 
         harness.disarm()
     })
@@ -107,7 +114,7 @@ describe("a config nobody meant to write", () => {
         const { said, harness } = await boots({ cronConfig: { maxOverdue: -5, restoredTicksLimit: -1 } })
 
         assert.ok(
-            said.some((line) => line.includes("cronConfig.maxOverdue") && line.includes("throws away")),
+            said.some((line) => line.includes("cronConfig.maxOverdue") && line.includes("ignored")),
             `a negative maxOverdue went unmentioned: ${said}`
         )
         assert.ok(
@@ -127,18 +134,18 @@ describe("a config nobody meant to write", () => {
         harness.disarm()
     })
 
-    it("replays whole ticks when the limit is not a whole number", async () => {
+    it("drops the fraction of a limit that is not a whole number", async () => {
         const { harness } = await boots({ intervalConfig: { restoredTicksLimit: 2.7 } }, async () => {
             await Database.set(behind("b", 1000, 4500))
         })
 
-        assert.ok(await waitFor(() => ticks() >= 3), `replayed ${ticks()}`)
-        assert.equal(ticks(), 3, "a fraction of a tick is still a tick")
+        // Check before the next live tick can be mistaken for a replay
+        assert.equal(ticks(), 2, "2.7 replays 2")
 
         harness.disarm()
     })
 
-    it("names an event nobody emits, and forgescript stops the boot over it", () => {
+    it("names an event nobody emits, and ForgeScript stops the boot over it", () => {
         const said: string[] = []
         const warn = Logger.warn
 

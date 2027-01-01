@@ -1,0 +1,1 @@
+{"version":3,"file":"timerError.js","sourceRoot":"","sources":["../../src/events/timerError.ts"],"names":[],"mappings":";;AAAA,0CAA+C;AAC/C,0DAAsD;AAEtD,kBAAe,IAAI,4BAAiB,CAAC;IACjC,IAAI,EAAE,YAAY;IAClB,OAAO,EAAE,OAAO;IAChB,WAAW,EAAE,oGAAoG;IACjH,QAAQ,CAAC,OAAO;QACZ,IAAA,yBAAW,EAAC,IAAI,EAAE,YAAY,EAAE,OAAO,CAAC,CAAA;IAC5C,CAAC;CACJ,CAAC,CAAA"}

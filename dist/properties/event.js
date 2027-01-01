@@ -2,19 +2,21 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TimerEventProperty = void 0;
 /**
- * What an event carries besides its timer.
+ * Additional properties available through `$eventData`.
  */
 var TimerEventProperty;
 (function (TimerEventProperty) {
-    /** Why a timer was thrown away without running */
+    /** Reason the timer was discarded instead of running. */
     TimerEventProperty["dropReason"] = "dropReason";
-    /** Why the storage could not be opened */
+    /** Why storage setup, migration or the startup read failed. */
     TimerEventProperty["failReason"] = "failReason";
-    /** How late a timer was when startup reached it, in ms */
+    /** Error that stopped timer execution. */
+    TimerEventProperty["errorMessage"] = "errorMessage";
+    /** Milliseconds past the deadline at restoration. */
     TimerEventProperty["overdueBy"] = "overdueBy";
-    /** How many stored timers startup picked back up */
+    /** Number of timers restored at startup. */
     TimerEventProperty["restored"] = "restored";
-    /** How many it threw away instead */
+    /** Number of timers discarded at startup. */
     TimerEventProperty["dropped"] = "dropped";
 })(TimerEventProperty || (exports.TimerEventProperty = TimerEventProperty = {}));
 //# sourceMappingURL=event.js.map

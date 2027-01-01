@@ -1,13 +1,10 @@
-import { IStoredOverrides, ITimerOverrides } from "../types";
-/**
- * Keeps only the options a call spelled out.
- * @param passed Every override the call could carry, filled in or not.
- * @returns What to store, null when the call named nothing.
- */
-export declare function overridesOf(passed: ITimerOverrides): IStoredOverrides | null;
-/**
- * Reads back what {@link overridesOf} wrote.
- * @param stored Overrides as stored.
- */
+import type { IStoredOverrides, ITimerOverrides } from "../types";
+type OverrideArgs = {
+    [K in keyof ITimerOverrides]: ITimerOverrides[K] | null | "";
+};
+/** Collects explicitly supplied timer options. Returns null if there are none. */
+export declare function overridesOf(passed: OverrideArgs): IStoredOverrides | null;
+/** Decodes overrides stored by {@link overridesOf}. */
 export declare function readOverrides(stored: IStoredOverrides): ITimerOverrides;
+export {};
 //# sourceMappingURL=overrides.d.ts.map

@@ -1,179 +1,230 @@
-<div align="center">
-
 # ForgeTimers
 
-ForgeTimers is an extension that makes `$setTimeout`, `$setInterval` and `$setCron` survive a restart. Timers are stored in ForgeDB or QuorielDB when scheduled and re-armed on the next start, and can be read with functions or reacted to through events.
+A [ForgeScript](https://www.npmjs.com/package/@tryforge/forgescript) extension that saves named timeouts, intervals and cron jobs in ForgeDB or QuorielDB and restores them when your bot restarts.
 
 <a href="https://github.com/Daaisukidayo/ForgeTimers/"><img src="https://img.shields.io/github/package-json/v/Daaisukidayo/ForgeTimers/main?label=forge.timers&color=5c16d4" alt="forge.timers"></a>
 <a href="https://github.com/tryforge/ForgeScript/"><img src="https://img.shields.io/github/package-json/v/tryforge/ForgeScript/main?label=@tryforge/forgescript&color=5c16d4" alt="@tryforge/forgescript"></a>
 <a href="https://discord.gg/yFW5Ju6JP8"><img src="https://img.shields.io/discord/997899472610795580?logo=discord" alt="Discord"></a>
 
-</div>
+---
+
+## Features
+
+- Schedule one-time reminders, recurring tasks and cron jobs in specific time zones.
+- Set limits on how late a timer can run and how many missed executions to replay.
+- Find, pause, resume and reschedule timers across shards.
+- Monitor execution, restoration and storage errors through events.
 
 ---
 
 ## Contents
 
 1. [Installation](#installation)
-2. [Configuration](#configuration)
-3. [Storage](#storage)
-4. [Cron](#cron)
-5. [Reading timers](#reading-timers)
-6. [Events](#events)
-7. [Thanks](#thanks)
+2. [Setup](#setup)
+3. [Usage](#usage)
+   1. [Timeouts and Intervals](#timeouts-and-intervals)
+   2. [Cron Jobs](#cron-jobs)
+4. [Configuration](#configuration)
+   1. [Restoration](#restoration)
+   2. [Per-Timer Options](#per-timer-options)
+5. [Storage](#storage)
+   1. [Migration](#migration)
+6. [Functions](#functions)
+7. [Events](#events)
+8. [Sharding](#sharding)
+9. [Credits](#credits)
+10. [License](#license)
 
-<h3 align="center">Installation</h3><hr>
+---
 
-1. Install the package.
+## Installation
 
-   **From npm** - the stable release:
-   ```bash
-   npm i forge.timers
-   ```
+ForgeTimers requires **Node.js 22.12** or later and **ForgeScript 2.7.0** or later.
 
-   **From GitHub** - `main` carries that same release:
-   ```bash
-   npm i github:Daaisukidayo/ForgeTimers#main
-   ```
+Install ForgeTimers and one database extension. For ForgeDB with SQLite, run
 
-   And `dev` is where the next version is put together - take it to try what is coming, and expect it to break. It is also on npm under the `dev` tag:
-   ```bash
-   npm i github:Daaisukidayo/ForgeTimers#dev
-   ```
-   ```bash
-   npm i forge.timers@dev
-   ```
-
-
-2. Install a database for the timers to live in.
-
-   One of these has to be installed and listed in `extensions` next to it:
-
-   ```bash
-   npm i @tryforge/forge.db   # sqlite, mongodb, mysql or postgres
-   ```
-   ```bash
-   npm i @quoriel/db          # lmdb
-   ```
-
-   Either will do, and [Storage](#storage) says how to pick between them. Both need **ForgeScript 2.7.0** or newer.
-
-3. Here's an example of how your main file should look:
-
-   ```js
-   const { ForgeClient } = require("@tryforge/forgescript")
-   const { ForgeTimers } = require("forge.timers")
-   const { ForgeDB } = require("@tryforge/forge.db")
-
-   const timers = new ForgeTimers({
-       timeoutConfig: {
-           maxOverdue: 86_400_000 // Discard timeouts over a day late
-       },
-       intervalConfig: {
-           restoredTicksLimit: 5
-       }
-   })
-
-   const db = new ForgeDB({
-        ...options, // Change that to the options you currently have
-   })
-
-   const client = new ForgeClient({
-       ...options, // Change that to the options you currently have
-       extensions: [
-           timers,
-           db,
-           // Add other extensions you installed here
-       ]
-   })
-
-   client.login("YourToken")
-   ```
-
-The extension overrides `$setTimeout`, `$setInterval`, `$clearTimeout` and `$clearInterval`. Existing calls keep working unchanged. `$setTimeout` and `$setInterval` take extra optional arguments, covered under [Configuration](#configuration).
-
-> ⚠️ **Warning**\
-> Only **named** timers are persisted. `$setTimeout[...;1h]` stays in memory as before, while `$setTimeout[...;1h;reminder]` survives a restart. Re-using a name cancels the timer currently registered under it.
-
-<h3 align="center">Configuration</h3><hr>
-
-At the top level, `ForgeTimers` accepts:
-
-| Option | Type | Default | What it does |
-|---|---|---|---|
-| **`storage`** | `"forgedb"` or `"quorieldb"` | `"forgedb"` | Which extension keeps the timers. See [Storage](#storage). |
-| **`migrateFrom`** | `"forgedb"` or `"quorieldb"` | — | Moves the stored timers out of that backend and into `storage`, once, on startup. See [Storage](#storage). |
-| **`keepSource`** | `boolean` | `false` | Copies on migration instead of moving, leaving the old backend's timers where they are. |
-| **`events`** | `TimerEvent[]` | — | Which timer events to listen to. See [Events](#events). |
-| **`timeoutConfig`** | `ITimeoutConfig` | `{}` | How restored timeouts behave. Below. |
-| **`intervalConfig`** | `IIntervalConfig` | `{}` | How restored intervals behave. Below. |
-| **`cronConfig`** | `ICronConfig` | `{}` | How restored crons behave. Below, same as an interval. |
-| **`pruneUnknownGuilds`** | `boolean` | `false` | Deletes timers belonging to a guild the bot is no longer in, on startup. |
-
-A timer is never held back by a guild it may never touch, and under sharding each one runs on exactly one shard.
-
-A guild can go missing because of a Discord outage rather than a kick, and the deletion cannot be undone. Leave `pruneUnknownGuilds` off unless stale records are a real problem for you.
-
-Booting with thousands of stored timers costs nothing extra, and a timer that could not reach Discord keeps its record and is retried on the next boot.
-
-`timeoutConfig`, `intervalConfig` and `cronConfig` accept:
-
-| Option | Kind | Type | Default | What it does |
-|---|---|---|---|---|
-| **`persist`** | all | `boolean` | `true` | Whether records are re-armed on startup. With `false`, timers are still written while the app runs, but the records are dropped on the next boot. |
-| **`maxOverdue`** | all | `number` (ms) | no limit | How late a timer may be when the app comes back. |
-| **`restoredTicksLimit`** | interval, cron | `number` | `0` | How many ticks missed during downtime to replay. `0` replays none, `Infinity` all, and `n` at most `n`. |
-
-> ⚠️ **Warning**\
-> `restoredTicksLimit: Infinity` on a 1-minute interval that was down for a day means 1440 executions on boot. Pair it with `maxOverdue` to bound the damage.
-
-`maxOverdue` counts from the timer's *due time*. A timer due next week is never affected by a week of downtime. Past the limit a **timeout** is discarded, while an **interval** or a **cron** skips the stale run and carries on.
-
-Any of them can also be set on one timer, as arguments:
-
-```js
-$setTimeout[code;time;name;persist;maxOverdue]
-$setInterval[code;time;name;persist;maxOverdue;restoredTicksLimit]
-$setCron[code;expression;name;timezone;persist;maxOverdue;restoredTicksLimit]
+```bash
+npm i forge.timers @tryforge/forge.db better-sqlite3
 ```
 
-Leave an argument out to fall back to the config:
+For QuorielDB with LMDB, run
 
-```js
-$setInterval[...;1m;example;;;Infinity]
+```bash
+npm i forge.timers @quoriel/db
 ```
 
-That interval replays every missed tick whatever `intervalConfig.restoredTicksLimit` says, and still takes `persist` and `maxOverdue` from the config.
+If you already use a supported database extension, install only `forge.timers`.
 
-A duration has no upper bound - months are fine. An interval that survives a restart resumes on the time left on its current tick, which keeps restarts from pushing its schedule later.
+| Release | Command |
+|---|---|
+| Stable | `npm i forge.timers` |
+| Development | `npm i github:Daaisukidayo/ForgeTimers#dev` |
 
-<h3 align="center">Storage</h3><hr>
+Development builds may include breaking changes.
 
-Timers go wherever you already keep your data. Pick the extension with `storage`:
+## Setup
+
+Register the database extension and ForgeTimers in your client's `extensions` array. This example uses ForgeDB with SQLite.
 
 ```js
+const { ForgeClient } = require("@tryforge/forgescript")
+const { ForgeDB } = require("@tryforge/forge.db")
+const { ForgeTimers } = require("forge.timers")
+
+const db = new ForgeDB({ type: "better-sqlite3" })
 const timers = new ForgeTimers({
-    storage: "quorieldb" // "forgedb" by default
+    timeoutConfig: { maxOverdue: 86_400_000 },
+    intervalConfig: { restoredTicksLimit: 5 }
 })
+
+const client = new ForgeClient({
+    intents: ["Guilds", "GuildMessages", "MessageContent"],
+    events: ["messageCreate"],
+    prefixes: ["!"],
+    extensions: [db, timers]
+})
+
+db.variables({})
+
+client.commands.add({
+    name: "remind",
+    type: "messageCreate",
+    code: `$setTimeout[$sendMessage[$channelID;Time for a break!];1h;break-$authorID]`
+})
+
+client.login("YourToken")
 ```
 
-| `storage` | Extension | Where the timers land | To install |
-|---|---|---|---|
-| **`"forgedb"`** | [ForgeDB](https://github.com/tryforge/ForgeDB) | Whatever it is connected to: sqlite, mongodb, mysql or postgres. | `npm i @tryforge/forge.db` |
-| **`"quorieldb"`** | [QuorielDB](https://github.com/quoriel/db) | LMDB, under a `timers` record type. | `npm i @quoriel/db` |
+Enable the Message Content intent for this prefix command. Send `!remind` to schedule a reminder in the current channel. Running the command again with the same user ID replaces that user's reminder.
 
-**ForgeDB** needs nothing extra. Set it up as usual and the timers follow. On sqlite that means a `timers.db` file next to ForgeDB's own database.
-
-**QuorielDB** keeps them in its own store folder - `database`, unless you gave QuorielDB another `path`. The record type is registered on startup and your `config.json` is left alone. There is nothing to set up. The timers can be read with QuorielDB's own functions:
+To use QuorielDB, replace the ForgeDB import and the `db` and `timers` declarations with the following code. Remove `db.variables({})`.
 
 ```js
-$getRecord[timers;timeout:reminder]
+const { QuorielDB } = require("@quoriel/db")
+
+const db = new QuorielDB()
+const timers = new ForgeTimers({ storage: "quorieldb" })
 ```
 
-> ⚠️ **Warning**\
-> Only one of the two is used. Whichever you pick must be installed and listed in `extensions` - the extension refuses to load otherwise.
+## Usage
 
-**Switching backends.** Timers already stored do not follow on their own. Point `migrateFrom` at the old backend for one boot:
+### Timeouts and Intervals
+
+ForgeTimers extends ForgeScript's `$setTimeout`, `$setInterval`, `$clearTimeout` and `$clearInterval`. Existing calls keep their syntax, but a new timer now replaces an earlier one of the same kind and name. Without ForgeTimers, both would run.
+
+```js
+$setTimeout[$sendMessage[$channelID;Take a break];1h;reminder]
+$setInterval[$sendMessage[$channelID;Daily check-in];24h;daily]
+```
+
+Only **named timers** survive a restart. An unnamed timeout or interval runs in memory. Names are unique within each kind, so a timeout and an interval can share a name. MySQL's default collation ignores letter case and accents in names, so starting `Daily` fails while `daily` is stored.
+
+| Function | Aliases | Description |
+|---|---|---|
+| `$clearTimeout[name]` | `$stopTimeout`, `$deleteTimeout` | Cancels a timeout and returns whether a schedule or record was removed. |
+| `$clearInterval[name]` | `$stopInterval`, `$deleteInterval` | Cancels an interval and returns whether a schedule or record was removed. |
+
+Each interval tick starts with a fresh copy of the captured variables. A counter initialized to zero before scheduling and incremented with `$let` inside the interval reads `1` on every tick. Store the counter in a database to carry it across ticks.
+
+Delays can span months.
+
+### Cron Jobs
+
+Use a cron job for a fixed local time. A 24-hour interval can shift by an hour at a daylight saving transition. This cron job runs at 09:00 every weekday in Kyiv.
+
+```js
+$setCron[$sendMessage[$channelID;Standup];0 9 * * 1-5;standup;Europe/Kyiv]
+$cronNext[0 9 * * 1-5;3;Europe/Kyiv]
+```
+
+| Function | Description |
+|---|---|
+| `$setCron[code;expression;name;timezone?;persist?;maxOverdue?;restoredTicksLimit?;data?]` | Schedules a named cron job. Aliases include `$addCron` and `$cron`. |
+| `$cronNext[expression;count?;timezone?;separator?]` | Returns the next 1–50 Unix timestamps in milliseconds as text. Defaults to one occurrence and a comma followed by a space as the separator. |
+| `$clearCron[name]` | Cancels a cron job and returns a boolean. Aliases include `$stopCron` and `$deleteCron`. |
+
+Both `$setCron` and `$cronNext` use the current context's time zone if you omit `timezone`.
+
+An expression has five fields, or six if it starts with seconds. ForgeTimers does not reject shorter expressions: `9 * * *` runs every minute from 9:00 to 9:59.
+
+## Configuration
+
+Pass these options to `new ForgeTimers()`.
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `storage` | `"forgedb"` or `"quorieldb"` | `"forgedb"` | Selects the [storage backend](#storage). |
+| `migrateFrom` | `"forgedb"` or `"quorieldb"` | none | Runs a [migration](#migration) from this backend at each startup. |
+| `keepSource` | `boolean` | `false` | Keeps the original records after copying them. |
+| `events` | `TimerEventName[]` | none | Enables the listed [events](guides/events.md#event-list). |
+| `timeoutConfig` | `ITimeoutConfig` | `{}` | Sets restoration defaults for timeouts. |
+| `intervalConfig` | `IIntervalConfig` | `{}` | Sets restoration defaults for intervals. |
+| `cronConfig` | `ICronConfig` | `{}` | Sets restoration defaults for cron jobs. |
+| `pruneUnknownGuilds` | `boolean` | `false` | Deletes timers for guilds unavailable to the bot at startup. |
+
+> [!WARNING]
+> Leave `pruneUnknownGuilds` disabled when sharding. A guild may belong to another shard or be temporarily unavailable during a Discord outage. Deletion is permanent.
+
+### Restoration
+
+| Option | Applies to | Default | Description |
+|---|---|---|---|
+| `persist` | All timers | `true` | Set to `false` to discard the record at the next startup. Named timers are still saved while the bot runs. |
+| `maxOverdue` | All timers | No limit | Maximum lateness in milliseconds, measured from the deadline. Zero disables the limit. |
+| `restoredTicksLimit` | Intervals and cron jobs | `0` | Maximum missed executions to replay. Zero skips all missed runs. `Infinity` replays them all. |
+
+A timer due next week is unaffected by a week of downtime. If a timer exceeds `maxOverdue`, ForgeTimers discards a timeout and skips all missed runs for an interval or cron job. The next interval starts a full period after startup. A cron job resumes at the next match. Otherwise, intervals retain their original schedule.
+
+If the bot stops while the code of a named timeout is running, that code starts over at the next startup. An overdue timeout gets one attempt at startup. If the bot stops during that run, the following startup discards the timeout. Interrupted runs of intervals and cron jobs are not repeated.
+
+> [!WARNING]
+> A one-minute interval can replay 1,440 missed runs after a day offline. Use a finite `restoredTicksLimit` to cap the number of runs and `maxOverdue` to skip an expired backlog.
+
+When a restored timer is due, Discord data or command restrictions can affect it.
+
+- If Discord temporarily fails to return the channel, a restored timeout waits for the next restart. Intervals and cron jobs retry on the next tick. The same applies while `guildOnly`, `allowBots` or `restrictions` block the command.
+- A restored timer still runs if its original message, user or channel no longer exists.
+- Functions such as `$interactionReply` still reply to the original interaction because ForgeTimers stores its token with the timer. Other interaction data, such as `$customID` and `$option`, is not restored. Discord accepts replies for 15 minutes after the interaction, with or without a restart, so use `$sendMessage` in longer timers.
+
+### Per-Timer Options
+
+Optional arguments are marked with `?`. Leave an option blank to inherit its default for that timer kind.
+
+```text
+$setTimeout[code;time?;name?;persist?;maxOverdue?;data?]
+$setInterval[code;time?;name?;persist?;maxOverdue?;restoredTicksLimit?;data?]
+$setCron[code;expression;name;timezone?;persist?;maxOverdue?;restoredTicksLimit?;data?]
+```
+
+This interval inherits `persist` and `maxOverdue` and replays all eligible missed ticks.
+
+```js
+$setInterval[$sendMessage[$channelID;Check-in];1m;example;;;Infinity]
+```
+
+Use `data` to save text with a timer. Read it with `$timerData[data]` inside the timer or `$getTimer[timeout;reminder;data]` from another command. Search by value with `$findTimer[data;Take out the trash]`.
+
+```js
+$setTimeout[$sendMessage[$channelID;$timerData[data]];1h;reminder;;;Take out the trash]
+```
+
+## Storage
+
+| Backend | Supported databases | Timer location |
+|---|---|---|
+| [ForgeDB](https://github.com/tryforge/ForgeDB) | SQLite, MySQL, PostgreSQL, MongoDB | Uses the configured database. SQLite stores timers in `timers.db` alongside ForgeDB's database. |
+| [QuorielDB](https://github.com/quoriel/db) | LMDB | Uses the `timers` record type under the configured `path` (default `database`). |
+
+If the database is unavailable, timers behave as follows.
+
+- If the database fails to open, new timers run in memory for that session.
+- If stored timers cannot be read at startup, ForgeTimers retries for about 20 seconds, then leaves them inactive until the next restart. New timers are still saved.
+- If a new timer cannot be saved, it still runs, but functions such as `$pauseTimer` can return `false` for it.
+- If a canceled timer cannot be deleted, it can return after a restart.
+
+### Migration
+
+Changing `storage` alone leaves existing timers in the old database. To move timers from ForgeDB to QuorielDB, register both database extensions and use the following configuration for one startup.
 
 ```js
 const timers = new ForgeTimers({
@@ -182,173 +233,46 @@ const timers = new ForgeTimers({
 })
 ```
 
-Both extensions have to be in `extensions` for that boot, since the old one is what the timers are read through. Drop `migrateFrom` and the old extension once the log says it is done.
+ForgeTimers copies every timer, verifies the copies and only then deletes the originals. Deadlines are preserved, and timers already in the new database are kept. Check the log for timers left in the old database before removing `migrateFrom` and the old extension.
 
-Deadlines carry over untouched. If a name is already taken in the new backend, the one already there wins and the other is named in the log.
+> [!WARNING]
+> Stop other bots that use either database before migrating. If migration stops or fails, stored timers remain inactive and new timers run in memory for that session. If an older version of ForgeTimers has already copied your timers with `keepSource`, remove `migrateFrom` before you update. Otherwise, timers that have finished since then are copied and run once more.
 
-Running the migration twice is safe. It cannot bring back a timer that has since fired. `keepSource: true` copies instead of moving, which means it repeats every boot until `migrateFrom` goes.
+The [migration guide](guides/migration.md) explains how to resolve conflicts and failures, keep the originals, return to the previous database and clear a database.
 
-<h3 align="center">Cron</h3><hr>
+## Functions
 
-An interval keeps a gap, a cron keeps the **wall clock**. A 24 hour interval drifts by an hour twice a year, while `0 9 * * *` stays at nine in the morning through every daylight saving change.
+Functions such as `$getTimer`, `$findTimer`, `$pauseTimer`, `$rescheduleTimer` and `$clearTimer` read and manage timers of any kind.
 
-```js
-$setCron[$sendMessage[$channelID;standup];0 9 * * 1-5;standup;Europe/Kyiv]
-```
+The [functions guide](guides/functions.md) lists all of them with their return values, and the timer properties you can read and search by.
 
-| Function | Returns | What it does |
-|---|---|---|
-| **`$setCron[code;expression;name;timezone?;persist?;maxOverdue?;restoredTicksLimit?]`** | — | Runs code on a cron expression. Aliased as `$cron`. |
-| **`$clearCron[name]`** | boolean | Cancels a cron and forgets it. Aliased as `$stopCron` and `$deleteCron`. |
+## Events
 
-<h3 align="center">Reading timers</h3><hr>
+Events report when timers start, run, fail or are discarded, and whether storage is available. Enable the ones you need with the `events` [option](#configuration).
 
-Stored timers can be read back from commands:
+The [events guide](guides/events.md) explains how to add commands for events and lists every event with its data.
 
-| Function | Returns | What it does |
-|---|---|---|
-| **`$getTimer[kind;name;property?]`** | one field, or the timer as JSON | Reads one timer. Without a property you get the whole data. |
-| **`$getAllTimers[kind?;property?;separator?]`** | JSON array, or one joined string | Every stored timer, optionally only one kind of them. |
-| **`$findTimer[property;value;...]`** | JSON array | Every stored timer whose properties all match. Aliased as `$findTimers`. |
-| **`$clearTimers[property;value;...]`** | number | Cancels and forgets every one of those, and says how many. Aliased as `$stopTimers` and `$deleteTimers`. |
-| **`$timersCount[kind?]`** | number | How many timers are stored, of one kind or of every kind. |
-| **`$timerExists[kind;name]`** | boolean | Whether a timer is **stored** under that name, running or not. |
-| **`$timerRunning[kind;name]`** | boolean | Whether one is **armed** under that name right now. |
-| **`$rescheduleTimer[kind;name;schedule;timezone?]`** | boolean | Gives a stored timer a new schedule, keeping everything else it was scheduled with. |
-| **`$pauseTimer[kind;name]`** | boolean | Puts a timer on hold, keeping what is left of its wait. |
-| **`$resumeTimer[kind;name]`** | boolean | Starts a paused timer again, from where its wait was left. |
-| **`$executeTimer[kind;name]`** | boolean | Runs a stored timer's code now, leaving the timer itself untouched. Aliased as `$runTimer`. |
-| **`$clearTimer[kind;name]`** | boolean | Cancels a timer of any kind and forgets it. Aliased as `$stopTimer` and `$deleteTimer`. |
-| **`$wipeTimers`** | number | Cancels every running timer and clears the stored ones. Returns how many were running. |
-| **`$timerData[property?]`** | one field, or the timer as JSON | Reads the timer an [event](#events) is about. |
+## Sharding
+
+To run multiple shards in one process, add `shards: "auto"` to the `ForgeClient` options.
+
+With `ShardingManager`, use the same ForgeTimers build and shared storage across all processes. Restart all shards together when you update ForgeTimers.
+
+Each shard process runs `clientReady`. Schedule a shared named timer only on shard 0 to avoid duplicate registrations. Use an anonymous timer for independent work on each shard.
 
 ```js
-$getTimer[timeout;reminder;timeLeft]
-$getAllTimers[interval]
+$onlyIf[$shardID==0]
+$setInterval[$logger[Info;Hourly check];1h;hourly]
 ```
 
-`$getAllTimers` gives the whole of every timer by default. Name a property to get just that one as a list, and add a separator to get plain text instead:
+The [sharding guide](guides/sharding.md) explains which shard runs a timer, how functions control timers on other shards and what happens when a shard does not respond.
 
-```js
-$getAllTimers[interval;name]        // ["beat","daily"]
-$getAllTimers[interval;name;, ]     // beat, daily
-```
+---
 
-`$findTimer` takes [properties](#properties) and values in pairs, and returns every timer where **all** of them match:
+## Credits
 
-```js
-$findTimer[channelID;$channelID]            // everything waiting on this channel
-$findTimer[authorID;$authorID;kind;cron]      // this user's crons
-$findTimer[paused;true]                     // everything on hold
-```
+Thanks to [Tape](https://github.com/Tape490) for [ForgeCron](https://github.com/Tape490/ForgeCron) and for supporting cron integration in ForgeTimers.
 
-`$clearTimers` takes the same pairs and cancels everything they match, returning how many. `$clearTimer[kind;name]` cancels one of any kind.
+## License
 
-`$executeTimer` runs the timer's code now and changes nothing else. The deadline stays, the record stays, an interval does not count it as a tick, and no [event](#events) is reported. It runs a paused timer too.
-
-These two ask about different places, and either can be true on its own:
-
-```js
-$timerExists[timeout;reminder]    // there is a record in the database
-$timerRunning[timeout;reminder]   // something is counting down in this process
-```
-
-A paused timer is stored but not armed. One scheduled while the database was down is armed but not stored.
-
-Pausing keeps the record and the time left, and a restart leaves the timer paused. `$resumeTimer` starts it again from where it stopped, rebuilt from the record with the variables it was scheduled with. `$rescheduleTimer` leaves it paused too, with the whole new wait ahead.
-
-`$rescheduleTimer` takes a duration for a timeout or an interval, and an expression for a cron.
-
-```js
-$rescheduleTimer[timeout;reminder;30m]
-$rescheduleTimer[cron;standup;0 17 * * 1-5]
-$rescheduleTimer[cron;standup;0 9 * * 1-5;Europe/London]   // and a new zone with it
-```
-
-<h4 align="center">Properties</h4>
-
-The third argument of `$getTimer`, and the names an [event](#events) reads with `$timerData`:
-
-| Property | Type | What it is |
-|---|---|---|
-| **`id`** | string | `kind:name`, unique across the database. |
-| **`name`** | string | The name the timer was scheduled under. Unique per kind. |
-| **`kind`** | `timeout`, `interval` or `cron` | Which of the three it is. |
-| **`code`** | string | The ForgeScript the timer runs. |
-| **`duration`** | number (ms) | The delay for a timeout, the tick length for an interval. Always `0` for a cron, which keeps no gap. |
-| **`cron`** | string | The expression a cron runs on, empty for the kinds that keep a gap instead. |
-| **`timezone`** | string | The zone that expression is read in. Empty for the kinds that keep a gap instead. |
-| **`timestamp`** | number (unix ms) | When the timer was scheduled. |
-| **`fireAt`** | number (unix ms) | When it is due next. |
-| **`timeLeft`** | number (ms) | How long until then, from right now. Negative once it is overdue. |
-| **`paused`** | boolean | Whether it is on hold. A paused timer keeps its `timeLeft` frozen where `$pauseTimer` left it. |
-| **`guildID`** | snowflake | The guild it was scheduled in, empty when it belongs to none. |
-| **`channelID`** | snowflake | The channel it answers in, empty when it was scheduled outside one. |
-| **`authorID`** | snowflake | Who scheduled it. |
-| **`messageID`** | snowflake | The message it was scheduled from, if there was one. |
-| **`args`** | JSON array | The command arguments present when it was scheduled. |
-| **`config`** | JSON object | The options the call spelled out for this timer, empty when it named none. |
-
-<h3 align="center">Events</h3><hr>
-
-A timer's own code says what it does. Events say what happened to it - for logging, for telling a channel that a reminder was lost, or for watching what a restart picked up.
-
-Name the ones you want, then write commands for them:
-
-```js
-const timers = new ForgeTimers({
-    events: ["timerFire", "timerDrop"]
-})
-
-const client = new ForgeClient({ extensions: [db, timers] })
-
-timers.commands.add({
-    type: "timerDrop",
-    code: `$sendMessage[$timerData[channelID];Lost the $timerData[kind] "$timerData[name]": $eventData[dropReason]]`
-})
-
-// or from a folder
-timers.commands.load("events")
-```
-
-The events:
-
-| Event | When | Also reads |
-|---|---|---|
-| **`timerStart`** | A timer was scheduled. | — |
-| **`timerFire`** | A timer's code ran, whether a timeout going off, an interval ticking or a cron coming round. | — |
-| **`timerCancel`** | A timer was cancelled by hand, with any of the `$clear` functions or `$wipeTimers`. | — |
-| **`timerPause`** | A timer was put on hold. | — |
-| **`timerResume`** | A timer on hold was started again. | — |
-| **`timerRestore`** | A stored timer was picked back up after a restart. | `overdueBy` — how late it was, in ms. |
-| **`timerDrop`** | A stored timer was thrown away without running - too late, unreadable, or its code no longer compiles. | `dropReason`, and `overdueBy` when that was the reason. |
-| **`timersReady`** | Startup finished dealing with every stored timer. | `restored` and `dropped`. |
-| **`databaseConnect`** | The storage opened, and timers will survive a restart. | — |
-| **`databaseFail`** | The storage could not be opened, and nothing will be persisted. | `failReason`. |
-
-Every event reads its timer with `$timerData`, under the same names `$getTimer` uses. See [Properties](#properties). A timer's own code reads itself the same way, which lets an interval log its own name.
-
-Whatever the event adds on top of its timer is read with `$eventData`, under the names in the last column:
-
-```js
-$timerData[channelID]       // one property of the timer
-$timerData                  // all of them, as JSON
-
-$eventData[dropReason]      // one thing the event added
-$eventData                  // all of them, as JSON
-```
-
-An event that **changed** a timer also carries what it looked like before, read with `$oldTimer` and `$newTimer` the way `$oldMessage` and `$newMessage` work in ForgeScript:
-
-```js
-$oldTimer[fireAt]    // when it was due before this
-$newTimer[fireAt]    // when it is due now
-```
-
-An interval or cron tick carries both, as do `timerPause` and `timerResume`. Everything else carries only `$newTimer`.
-
-`timersReady` does not fire when the storage could not be opened - `databaseFail` fires instead. Exactly one of the two database events happens on every boot.
-
-<h3 align="center">Thanks</h3><hr>
-
-Cron support here follows the trail [ForgeCron](https://github.com/Tape490/ForgeCron) blazed for ForgeScript, with thanks to [Tape](https://github.com/Tape490) for waving it on.
+ForgeTimers is licensed under [LGPL-3.0-or-later](LICENSE).

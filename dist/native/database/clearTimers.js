@@ -1,30 +1,36 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 const forgescript_1 = require("@tryforge/forgescript");
-const __1 = require("../..");
+const structures_1 = require("../../structures");
 const timer_1 = require("../../properties/timer");
 exports.default = new forgescript_1.NativeFunction({
     name: "$clearTimers",
     version: "2.0.0",
-    description: "Cancels and forgets every stored timer whose properties all match, returns how many",
+    description: "Clears matching stored timers, returns the number cleared",
     aliases: ["$stopTimers", "$deleteTimers"],
     unwrap: true,
     brackets: true,
     args: [
-        forgescript_1.Arg.restString("filters", "Property and value pairs, all of which have to match", true),
+        {
+            name: "filters",
+            description: "The property and value pairs a timer must match",
+            rest: true,
+            required: true,
+            type: forgescript_1.ArgType.String,
+        },
     ],
     output: forgescript_1.ArgType.Number,
     async execute(ctx, [filters]) {
-        const extension = __1.ForgeTimers.of(ctx.client);
+        const extension = structures_1.ForgeTimers.of(ctx.client);
         if (!(await extension.ready))
             return this.success(0);
-        const read = (0, timer_1.readFilters)(filters);
+        const read = (0, timer_1.readFilters)(this, filters);
         if (!read.ok)
-            return this.customError(read.reason);
-        const doomed = (await __1.Database.getAll()).filter((timer) => (0, timer_1.matches)(timer, read.pairs));
+            return read.error;
+        const matchingTimers = (await structures_1.Database.getAll()).filter((timer) => (0, timer_1.matches)(timer, read.pairs));
         let cleared = 0;
-        for (const timer of doomed) {
-            const result = await extension.timersManager.stop(timer.kind, timer.name);
+        for (const timer of matchingTimers) {
+            const result = await ctx.client.timers.cancelMatchingTimer(timer.kind, timer.name, read.pairs);
             if (result.cleared || result.forgotten)
                 cleared++;
         }

@@ -1,17 +1,25 @@
-import { Arg, ArgType, NativeFunction } from "@tryforge/forgescript"
-import { ForgeTimers, TimerKind } from "../.."
+import { ArgType, NativeFunction } from "@tryforge/forgescript"
+import { TimerKind } from "../../structures"
 
 export default new NativeFunction({
     name: "$clearInterval",
     version: "1.0.0",
-    description: "Clears an active interval, returns bool",
+    description: "Clears a running or paused interval, returns bool",
     aliases: ["$stopInterval", "$deleteInterval"],
     unwrap: true,
     brackets: true,
-    args: [Arg.requiredString("name", "The name of the interval")],
+    args: [
+        {
+            name: "name",
+            description: "The name of the interval",
+            rest: false,
+            required: true,
+            type: ArgType.String,
+        },
+    ],
     output: ArgType.Boolean,
     async execute(ctx, [name]) {
-        const manager = ForgeTimers.of(ctx.client).timersManager
+        const manager = ctx.client.timers
         const { cleared, forgotten } = await manager.stop(TimerKind.interval, name)
         return this.success(cleared || forgotten)
     },

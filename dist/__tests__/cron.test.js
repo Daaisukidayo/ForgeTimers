@@ -9,9 +9,7 @@ const harness_1 = require("./support/harness");
 const cron_1 = require("../functions/cron");
 let harness;
 (0, harness_1.useHarness)((booted) => (harness = booted));
-/** Every second. A test watches it come round without waiting on a wall clock. */
 const EVERY_SECOND = "* * * * * *";
-/** A per-second cron last due `secondsAgo` back, with that many to catch up on. */
 function overdueCron(name, secondsAgo) {
     const timer = new harness_1.Timer({
         name,
@@ -51,6 +49,12 @@ function overdueCron(name, secondsAgo) {
         strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.cron, "bad"), null, "a bad expression must not reach the database");
         strict_1.default.equal(await (0, harness_1.run)(harness, "$timerExists[cron;bad]"), "false");
     });
+    (0, node_test_1.it)("refuses an empty expression, which the parser reads as every minute", async () => {
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$setCron[x;;hollow]"), null);
+        strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.cron, "hollow"), null);
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$cronNext[;1]"), null);
+        strict_1.default.throws(() => new harness_1.Timer({ kind: harness_1.TimerKind.cron, name: "hollow", cron: "" }), /empty/);
+    });
     (0, node_test_1.it)("runs on the expression, and keeps running", async () => {
         await (0, harness_1.run)(harness, `$setCron[$testMark[tick];${EVERY_SECOND};beat]`);
         strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.length >= 2, 4000), `it ticked ${harness_1.marks.length} times`);
@@ -63,6 +67,59 @@ function overdueCron(name, secondsAgo) {
         const next = (await harness_1.Database.get(harness_1.TimerKind.cron, "beat")).fireAt;
         strict_1.default.ok(next > first, "the stored deadline never moved");
         strict_1.default.equal((next - first) % 1000, 0, "it landed off the expression's own beat");
+    });
+});
+(0, node_test_1.it)("requires a whole number of cron occurrences", async () => {
+    strict_1.default.ok(!/^\d/.test(String(await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;1.8]"))));
+});
+(0, node_test_1.describe)("$cronNext", () => {
+    (0, node_test_1.it)("keeps the time that H picks for an expression", () => {
+        const first = (0, cron_1.nextRun)("H H * * *", Date.now(), "UTC");
+        for (let day = 1, last = first; day <= 5; day++) {
+            const next = (0, cron_1.nextRun)("H H * * *", last, "UTC");
+            strict_1.default.equal(next - last, 86_400_000);
+            last = next;
+        }
+    });
+    (0, node_test_1.it)("lists the next occurrences in order", async () => {
+        const listed = (await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;3;UTC]")).split(", ").map(Number);
+        strict_1.default.equal(listed.length, 3);
+        strict_1.default.equal(listed[0], (0, cron_1.nextRun)("0 9 * * *", Date.now(), "UTC"));
+        strict_1.default.equal(listed[1] - listed[0], 86_400_000, "a daily expression comes round a day apart");
+        strict_1.default.equal(listed[2] - listed[1], 86_400_000);
+    });
+    (0, node_test_1.it)("gives one by default, joined by the separator asked for", async () => {
+        const one = (await (0, harness_1.run)(harness, "$cronNext[0 9 * * *]"));
+        strict_1.default.ok(/^\d+$/.test(one), `expected one timestamp, got ${one}`);
+        const two = (await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;2;;|]"));
+        strict_1.default.equal(two.split("|").length, 2);
+    });
+    (0, node_test_1.it)("refuses an expression it cannot read", async () => {
+        strict_1.default.ok(!/^\d/.test(String(await (0, harness_1.run)(harness, "$cronNext[banana]"))), "it listed times for nonsense");
+    });
+    (0, node_test_1.it)("answers with an error $try can catch when a later occurrence is out of reach", async () => {
+        // A fifth Monday in February requires a leap year starting February on a Monday
+        const rare = "0 0 * 2 1#5";
+        strict_1.default.match(String(await (0, harness_1.run)(harness, `$cronNext[${rare};1;UTC]`)), /^\d+$/);
+        await (0, harness_1.run)(harness, `$try[$cronNext[${rare};2;UTC];$testMark[$env[why]];why]$testMark[went on]`);
+        strict_1.default.match(harness_1.marks[0] ?? "", /loop limit/);
+        strict_1.default.equal(harness_1.marks[1], "went on");
+    });
+    (0, node_test_1.it)("refuses a count it could never finish listing", async () => {
+        strict_1.default.ok(!/^\d/.test(String(await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;Infinity]"))), "it listed endless times");
+    });
+    (0, node_test_1.it)("refuses a count long enough to hold up the bot, and takes the longest one allowed", async () => {
+        strict_1.default.ok(!/^\d/.test(String(await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;51]"))), "it listed 51 times");
+        const most = (await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;50]"));
+        strict_1.default.equal(most.split(", ").length, 50);
+    });
+    (0, node_test_1.it)("refuses a count below one rather than answering nothing", async () => {
+        for (const count of ["0", "-3"]) {
+            strict_1.default.equal(await (0, harness_1.run)(harness, `$cronNext[0 9 * * *;${count}]`), null, `${count} went through`);
+        }
+    });
+    (0, node_test_1.it)("gives one when the count is skipped over for the zone", async () => {
+        strict_1.default.match(String(await (0, harness_1.run)(harness, "$cronNext[0 9 * * *;;UTC]")), /^\d+$/);
     });
 });
 (0, node_test_1.describe)("reading a cron back", () => {
@@ -79,7 +136,7 @@ function overdueCron(name, secondsAgo) {
 });
 (0, node_test_1.describe)("a cron across a change of the clocks", () => {
     const ZONE = "America/New_York";
-    /** The zone's own clock at each of the next few occurrences. */
+    /** Returns the first occurrences after `from` as local times in `ZONE`. */
     const localRuns = (expression, from, count = 3) => {
         const hits = [];
         let at = Date.parse(from);
@@ -90,7 +147,7 @@ function overdueCron(name, secondsAgo) {
         return hits;
     };
     (0, node_test_1.it)("runs the hour the clocks skip over, rather than missing that day", () => {
-        // new york jumps 02:00 to 03:00 on this date, there is no 2am
+        // Clocks in New York skip 02:00 when daylight saving time starts
         strict_1.default.deepEqual(localRuns("0 2 * * *", "2027-03-13T12:00:00Z"), [
             "2027-03-14 03:00:00",
             "2027-03-15 02:00:00",
@@ -98,7 +155,7 @@ function overdueCron(name, secondsAgo) {
         ]);
     });
     (0, node_test_1.it)("runs the hour the clocks repeat only once", () => {
-        // 01:00 comes round twice on this date, and a daily cron is due on one of them
+        // 01:00 occurs twice when daylight saving time ends
         strict_1.default.deepEqual(localRuns("0 1 * * *", "2027-11-06T12:00:00Z"), [
             "2027-11-07 01:00:00",
             "2027-11-08 01:00:00",
@@ -137,6 +194,14 @@ function overdueCron(name, secondsAgo) {
         strict_1.default.equal(await (0, harness_1.run)(harness, "$timerRunning[cron;daily]"), "true", "it was never re-armed");
         strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.cron, "daily")).cron, "0 9 * * *");
     });
+    (0, node_test_1.it)("keeps its variables even if its name was blank", async () => {
+        await (0, harness_1.run)(harness, `$let[word;kept]$setCron[$testMark[$get[word]-$timerData[kind]];${EVERY_SECOND};$get[missing]]`);
+        strict_1.default.ok(await (0, harness_1.marked)("kept-cron"), "it could not read its own timer");
+        harness.disarm();
+        harness_1.marks.length = 0;
+        await harness.ready();
+        strict_1.default.ok(await (0, harness_1.marked)("kept-cron"), "the restart cost it its variables");
+    });
     (0, node_test_1.it)("is thrown away when its expression no longer reads, rather than throwing on its first tick", async () => {
         const stored = new harness_1.Timer({
             name: "rotten",
@@ -145,7 +210,7 @@ function overdueCron(name, secondsAgo) {
             cron: "0 9 * * *",
             channelID: "chan-1",
         });
-        // only a hand-edited row or a stricter parser gets here, and it used to reach advance()
+        // Simulate a stored expression rejected by a stricter parser
         stored.cron = "garbage";
         await harness_1.Database.set(stored);
         await harness.ready();
@@ -184,10 +249,9 @@ function overdueCron(name, secondsAgo) {
         strict_1.default.equal(harness_1.marks.length, 2, `it ran past its own limit: ${harness_1.marks.length}`);
     });
     (0, node_test_1.it)("counts no further than the limit, however long it was down", async () => {
-        // a per-second expression a day behind is 86400 occurrences, walk only up to the limit
         const day = overdueCron("ancient", 86_400);
         const started = Date.now();
-        // one past the limit tells the caller there were more than it will run
+        // Count one extra occurrence to detect an exceeded limit
         strict_1.default.equal(day.missedTicks(2), 3, "it counted past what anything would replay");
         strict_1.default.ok(Date.now() - started < 500, "counting took long enough to be walking the whole day");
     });
@@ -226,13 +290,17 @@ function overdueCron(name, secondsAgo) {
     });
     (0, node_test_1.it)("refuses an expression it cannot read, leaving the old one alone", async () => {
         await (0, harness_1.run)(harness, "$setCron[x;0 9 * * *;daily;UTC]");
-        strict_1.default.notEqual(await (0, harness_1.run)(harness, "$rescheduleTimer[cron;daily;not a cron]"), "true");
-        strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.cron, "daily")).cron, "0 9 * * *");
+        for (const expression of ["not a cron", ""]) {
+            strict_1.default.notEqual(await (0, harness_1.run)(harness, `$rescheduleTimer[cron;daily;${expression}]`), "true");
+            strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.cron, "daily")).cron, "0 9 * * *");
+        }
     });
     (0, node_test_1.it)("refuses one the manager is handed directly, without standing the cron down first", async () => {
         await (0, harness_1.run)(harness, "$setCron[x;0 9 * * *;daily;UTC]");
-        // the native checks too, only a direct caller reaches this guard
-        strict_1.default.equal(await harness.ext.timersManager.rescheduleCron("daily", "garbage"), false);
+        // Direct callers bypass native argument validation
+        for (const expression of ["garbage", ""]) {
+            strict_1.default.equal(await harness.ext.timersManager.rescheduleCron("daily", expression), false);
+        }
         strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.cron, "daily")).cron, "0 9 * * *");
         strict_1.default.equal(await (0, harness_1.run)(harness, "$timerRunning[cron;daily]"), "true", "it was cancelled by a refused call");
     });

@@ -8,14 +8,14 @@ const types_1 = require("../../types");
 const node_path_1 = require("node:path");
 const forge_db_1 = require("@tryforge/forge.db");
 const smoke_1 = require("./smoke");
-(0, dotenv_1.config)();
-/** Set by the restart check. Without it this file is just the playground. */
+(0, dotenv_1.config)({ quiet: true });
+/** Enables restart checks in the interactive test client. */
 const smoke = process.env.SMOKE === "1";
-/** Backend to boot against. The playground stays on ForgeDB. */
-const storage = process.env.SMOKE_STORAGE ?? "forgedb";
-/** Set when this boot moves the timers over. */
-const migrateFrom = process.env.SMOKE_MIGRATE_FROM;
-/** Events the restart check watches. Off in the playground, like a bot by default. */
+/** Storage backend for this run. Interactive sessions use ForgeDB. */
+const storage = smoke ? (process.env.SMOKE_STORAGE ?? "forgedb") : "forgedb";
+/** Source backend for a migration on this startup. */
+const migrateFrom = smoke ? process.env.SMOKE_MIGRATE_FROM || undefined : undefined;
+/** Events enabled only during restart checks. */
 const WATCHED = [types_1.TimerEvent.timerStart, types_1.TimerEvent.timerFire, types_1.TimerEvent.timerRestore];
 const timer = new index_1.ForgeTimers({
     storage,
@@ -25,7 +25,7 @@ const timer = new index_1.ForgeTimers({
     // maxOverdue: 5_000
     },
     intervalConfig: {
-        // replayed ticks would blur what the check measures
+        // Restart checks count live ticks only, so they skip replays
         restoredTicksLimit: smoke ? 0 : Infinity,
         // maxOverdue: 30_000
     },
@@ -35,12 +35,12 @@ function quorielDB() {
     return new QuorielDB();
 }
 const databaseFor = (which) => which === "quorieldb" ? quorielDB() : new forge_db_1.ForgeDB({ type: "better-sqlite3" });
-// the old backend has to be loaded too, else its store can't be read
+// Migration requires the source extension to read existing records
 const databases = migrateFrom && migrateFrom !== storage ? [databaseFor(storage), databaseFor(migrateFrom)] : [databaseFor(storage)];
 const client = new forgescript_1.ForgeClient({
     logLevel: forgescript_1.LogPriority.High,
     intents: ["Guilds", "MessageContent", "GuildMessages", "DirectMessages"],
-    events: ["clientReady", "messageCreate"],
+    events: ["clientReady", "messageCreate", "interactionCreate"],
     extensions: [...databases, timer],
     mobile: true,
     prefixes: ["!", "<@$botID>"],
@@ -56,23 +56,25 @@ client.commands.add({
     $setStatus[online;Custom;Testing ForgeTimers]
     `,
 });
-client.commands.add({
-    name: "eval",
-    aliases: ["e"],
-    type: discord_js_1.Events.MessageCreate,
-    code: `
+if (!smoke) {
+    client.commands.add({
+        name: "eval",
+        aliases: ["e"],
+        type: discord_js_1.Events.MessageCreate,
+        code: `
     $let[text;$eval[$message;false]]
     $if[$charCount[$get[text]]>1950;$attachment[$get[text];result.json;true];$codeBlock[$get[text];JSON]]
     `,
-});
-client.commands.add({
-    name: "js",
-    type: discord_js_1.Events.MessageCreate,
-    code: `
+    });
+    client.commands.add({
+        name: "js",
+        type: discord_js_1.Events.MessageCreate,
+        code: `
         $let[text;$replace[$djsEval[$message];<ref *1> ;;1]]
         $if[$charCount[$get[text]]>1950;$attachment[$get[text];result.json;true];$codeBlock[$get[text];JSON]]
     `,
-});
+    });
+}
 forgescript_1.FunctionManager.load((0, node_path_1.join)(__dirname, "custom"));
 if (smoke) {
     const plan = (0, smoke_1.readPlan)();
@@ -82,10 +84,28 @@ if (smoke) {
     });
     for (const event of WATCHED)
         timer.commands.add({ type: event, code: (0, smoke_1.eventCode)(event) });
-    // one message from an event command proves they reach discord
-    if (smoke_1.CHANNEL)
-        timer.commands.add({ type: types_1.TimerEvent.timerFire, code: smoke_1.EVENT_MESSAGE_CODE });
-    client.once(discord_js_1.Events.ClientReady, () => void (0, smoke_1.runSmoke)(plan));
+    timer.commands.add({ type: types_1.TimerEvent.timerFire, code: smoke_1.EVENT_MESSAGE_CODE });
+    // $sendMessage finds the channel in the cache and needs a real channel class
+    client.channels.cache.set(smoke_1.CHANNEL, Object.assign(Object.create(discord_js_1.TextChannel.prototype), {
+        id: smoke_1.CHANNEL,
+        messages: {},
+        send: async () => ({ id: smoke_1.MESSAGE }),
+    }));
+    // Discord sends an interaction only after a click, so stand-ins press the button and receive the reply
+    client.commands.add({ type: discord_js_1.Events.InteractionCreate, code: smoke_1.PRESS_CODE });
+    Object.assign(discord_js_1.InteractionWebhook.prototype, { editMessage: async () => ({ id: smoke_1.REPLY }) });
+    client.once(discord_js_1.Events.ClientReady, () => {
+        const press = Object.assign(Object.create(discord_js_1.ButtonInteraction.prototype), {
+            client,
+            id: "1",
+            token: "smoke",
+            type: discord_js_1.InteractionType.MessageComponent,
+            channelId: smoke_1.CHANNEL,
+        });
+        if (!plan)
+            client.emit(discord_js_1.Events.InteractionCreate, press);
+        void (0, smoke_1.runSmoke)(plan);
+    });
 }
 client.login();
 //# sourceMappingURL=client.js.map

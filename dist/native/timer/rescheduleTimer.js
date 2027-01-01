@@ -1,32 +1,57 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+const longTimers_1 = require("../../functions/longTimers");
 const forgescript_1 = require("@tryforge/forgescript");
-const __1 = require("../..");
+const structures_1 = require("../../structures");
 const cron_1 = require("../../functions/cron");
 exports.default = new forgescript_1.NativeFunction({
     name: "$rescheduleTimer",
     version: "2.0.0",
-    description: "Moves a stored timer's schedule without scheduling it from scratch, returns bool",
+    description: "Changes a stored timer's schedule, returns bool",
     unwrap: true,
     brackets: true,
     args: [
-        forgescript_1.Arg.requiredEnum(__1.TimerKind, "kind", "The kind of the timer to move, which is what the schedule below means"),
-        forgescript_1.Arg.requiredString("name", "The name of the timer to move"),
-        forgescript_1.Arg.requiredString("schedule", "A delay for a timeout, a tick length for an interval, an expression for a cron"),
-        forgescript_1.Arg.optionalString("timezone", "The zone to read a cron's new expression in. Left out keeps the one it had"),
+        {
+            name: "kind",
+            description: "The kind of the timer to reschedule",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.Enum,
+            enum: structures_1.TimerKind,
+        },
+        {
+            name: "name",
+            description: "The name of the timer to move",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.String,
+        },
+        {
+            name: "schedule",
+            description: "The new timeout delay, interval duration or cron expression",
+            rest: false,
+            required: true,
+            type: forgescript_1.ArgType.String,
+        },
+        {
+            name: "timezone",
+            description: "The timezone for the cron expression, leave empty to keep the current timezone",
+            rest: false,
+            type: forgescript_1.ArgType.String,
+        },
     ],
     output: forgescript_1.ArgType.Boolean,
     async execute(ctx, [kind, name, schedule, timezone]) {
-        const manager = __1.ForgeTimers.of(ctx.client).timersManager;
-        if (kind === __1.TimerKind.cron) {
+        const manager = ctx.client.timers;
+        if (kind === structures_1.TimerKind.cron) {
             const invalid = (0, cron_1.cronError)(schedule, timezone || null);
             if (invalid)
                 return this.customError(`"${schedule}" is not a cron expression: ${invalid}`);
             return this.success(await manager.rescheduleCron(name, schedule, timezone || null));
         }
-        const duration = this["resolveTime"](ctx, this.fn.data.args[2], schedule, []);
-        if (duration === undefined) {
-            return this.customError(`"${schedule}" is not a duration a ${kind} can wait.`);
+        const duration = (0, longTimers_1.normalizeDelay)(this["resolveTime"](ctx, this.fn.data.args[2], schedule, []));
+        if (!schedule.trim() || duration === undefined) {
+            return this.error(forgescript_1.ErrorType.InvalidArgType, schedule, "schedule", forgescript_1.ArgType[forgescript_1.ArgType.Time]);
         }
         return this.success(await manager.reschedule(kind, name, duration));
     },

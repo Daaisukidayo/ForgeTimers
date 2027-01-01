@@ -1,0 +1,17 @@
+{
+    "$schema": "https://typedoc.org/schema.json",
+    "entryPoints": ["./src"],
+    "projectDocuments": ["./guides/*.md"],
+    "alwaysCreateEntryPointModule": false,
+    "out": "./docs",
+    "disableGit": true,
+    "excludeExternals": true,
+    "gitRevision": "dev",
+    "sourceLinkTemplate": "https://github.com/Daaisukidayo/ForgeTimers/blob/{gitRevision}/src/{path}#L{line}",
+    "excludeInternal": true,
+    "treatWarningsAsErrors": true,
+    "sourceLinkExternal": true,
+    "markdownLinkExternal": true,
+    "hideGenerator": true,
+    "favicon": "https://github.com/Daaisukidayo.png"
+}

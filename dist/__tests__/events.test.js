@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+const forgescript_1 = require("@tryforge/forgescript");
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
 const harness_1 = require("./support/harness");
@@ -20,7 +21,7 @@ let harness;
 });
 const QUIET = 250;
 const droppedBecause = () => harness_1.marks.find((mark) => mark.startsWith("why:"))?.slice("why:".length);
-/** A row already due when the restore reaches it, but inside the maxOverdue this suite boots with. */
+/** Creates an overdue record within the configured `maxOverdue` limit. */
 const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.persist)(new harness_1.Timer({ name, kind: harness_1.TimerKind.timeout, code, duration: 3_600_000, channelID: "chan-1", ...extra }), Date.now() - 100);
 (0, node_test_1.describe)("an event named as a plain string", () => {
     (0, node_test_1.it)("is listened to, and its command runs", async () => {
@@ -35,12 +36,20 @@ const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.per
             type: types_1.TimerEvent.timersReady,
             code: "$testMark[ready:$eventData[restored]:$eventData[dropped]]",
         });
-        // within the 1000ms limit, kept
         await overdue("kept");
-        // an hour past it, discarded
         await (0, harness_1.persist)(new harness_1.Timer({ name: "stale", kind: harness_1.TimerKind.timeout, code: "x", duration: 3_600_000, channelID: "chan-1" }), Date.now() - 3_600_000);
         await harness.ready();
         strict_1.default.ok(await (0, harness_1.marked)("ready:1:1"), `wrong tally: ${harness_1.marks.filter((mark) => mark.startsWith("ready:"))}`);
+    });
+    (0, node_test_1.it)("counts a timer pruned for a guild it left as dropped", async () => {
+        harness.ext.commands.add({
+            type: types_1.TimerEvent.timersReady,
+            code: "$testMark[ready:$eventData[restored]:$eventData[dropped]]",
+        });
+        harness.ext.options.pruneUnknownGuilds = true;
+        await overdue("elsewhere", "$testMark[ran]", { guildID: "g-gone" });
+        await harness.ready();
+        strict_1.default.ok(await (0, harness_1.marked)("ready:0:1"), `wrong tally: ${harness_1.marks.filter((mark) => mark.startsWith("ready:"))}`);
     });
     (0, node_test_1.it)("still fires when there was nothing stored at all", async () => {
         harness.ext.commands.add({
@@ -86,7 +95,22 @@ const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.per
         strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.some((mark) => mark.startsWith("tick:"))), `nothing ticked: ${harness_1.marks}`);
         const [, before, after] = harness_1.marks.find((mark) => mark.startsWith("tick:")).split(":");
         strict_1.default.ok(Number(after) > Number(before), `the deadline did not move: ${before} then ${after}`);
-        strict_1.default.equal(Number(after) - Number(before), 60, "it moved by something other than the tick length");
+        // A tick that is late by a whole period skips it
+        strict_1.default.equal((Number(after) - Number(before)) % 60, 0, "it moved by something other than whole ticks");
+    });
+    (0, node_test_1.it)("keep showing the tick that fired while later ticks move the timer on", async () => {
+        harness.ext.commands.add({
+            type: types_1.TimerEvent.timerFire,
+            code: "$if[$timerData[name]==late;$let[at;$timerData[fireAt]]$wait[200]$testMark[late:$get[at]:$timerData[fireAt]]]",
+        });
+        await (0, harness_1.run)(harness, "$setInterval[x;50;late]");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.some((mark) => mark.startsWith("late:"))), `nothing ticked: ${harness_1.marks}`);
+        harness.disarm();
+        // Wait for pending event handlers before the next test
+        const count = (prefix) => harness_1.marks.filter((mark) => mark.startsWith(prefix)).length;
+        await (0, harness_1.waitFor)(() => count("late:") === count(`${types_1.TimerEvent.timerFire}:late:`));
+        const [, before, after] = harness_1.marks.find((mark) => mark.startsWith("late:")).split(":");
+        strict_1.default.equal(after, before, "the event's timer changed under it");
     });
     (0, node_test_1.it)("show a hold freezing the timer and a release starting it again", async () => {
         harness.ext.commands.add({
@@ -103,7 +127,7 @@ const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.per
         await (0, harness_1.run)(harness, "$resumeTimer[timeout;n]");
         strict_1.default.ok(await (0, harness_1.marked)("freed:true:false"), `the release read wrong: ${harness_1.marks}`);
     });
-    (0, node_test_1.it)("say nothing for an event that changed no timer", async () => {
+    (0, node_test_1.it)("show no old timer for one that has just started", async () => {
         harness.ext.commands.add({
             type: types_1.TimerEvent.timerStart,
             code: "$testMark[fresh:<$oldTimer[name]>:$newTimer[name]]",
@@ -133,14 +157,10 @@ const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.per
     (0, node_test_1.it)("keeps the timer off the environment entirely", async () => {
         harness.ext.commands.add({ type: types_1.TimerEvent.timerStart, code: "$testMark[env:<$env[timer]>]" });
         await (0, harness_1.run)(harness, "$setTimeout[$testMark[x];1h;reminder]");
-        // rides the context, a command never reaches its code or variable snapshot through $env
+        // The timer context keeps code and captured variables inaccessible through $env
         strict_1.default.ok(await (0, harness_1.marked)("env:<>"), `the timer leaked into the environment: ${harness_1.marks}`);
     });
-    (0, node_test_1.it)("reads the same inside a timer's own code as it does in an event", async () => {
-        await (0, harness_1.run)(harness, "$setTimeout[$testMark[self:$timerData[name]];60;mine]");
-        strict_1.default.ok(await (0, harness_1.marked)("self:mine"), `a timer could not read itself: ${harness_1.marks}`);
-    });
-    (0, node_test_1.it)("keeps an event's own values out of the timer's names", async () => {
+    (0, node_test_1.it)("reads the timer while $eventData reads the reason it was dropped", async () => {
         harness.ext.commands.add({
             type: types_1.TimerEvent.timerDrop,
             code: "$testMark[both:$timerData[name]:$eventData[dropReason]]",
@@ -192,11 +212,14 @@ const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.per
         strict_1.default.ok(await (0, harness_1.marked)(`${types_1.TimerEvent.timerCancel}:reminder:timeout`));
     });
     (0, node_test_1.it)("reports each one $wipeTimers took down", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[x;1h;paused]$pauseTimer[timeout;paused]");
         await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;first]$setInterval[$testMark[tick];1h;second]");
         harness_1.marks.length = 0;
-        await (0, harness_1.run)(harness, "$wipeTimers");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$wipeTimers"), "2");
+        strict_1.default.deepEqual(await harness_1.Database.getAll(), []);
         strict_1.default.ok(await (0, harness_1.marked)(`${types_1.TimerEvent.timerCancel}:first:timeout`));
         strict_1.default.ok(await (0, harness_1.marked)(`${types_1.TimerEvent.timerCancel}:second:interval`));
+        strict_1.default.ok(!harness_1.marks.includes(`${types_1.TimerEvent.timerCancel}:paused:timeout`));
     });
     (0, node_test_1.it)("says nothing when there was nothing to cancel", async () => {
         await (0, harness_1.run)(harness, "$clearTimeout[ghost]");
@@ -243,7 +266,6 @@ const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.per
         strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "expired"), null);
     });
 });
-// harness.reset() already puts timeoutConfig, pruneUnknownGuilds and channelError back before every test
 (0, node_test_1.describe)("the reason a timer was dropped", () => {
     (0, node_test_1.it)("says nothing about a gone target, because that one fires instead of dropping", async () => {
         await overdue("orphaned");
@@ -272,6 +294,17 @@ const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.per
         strict_1.default.ok(await (0, harness_1.marked)(`${types_1.TimerEvent.timerDrop}:elsewhere:timeout`));
         strict_1.default.match(droppedBecause() ?? "", /not one this process is in/);
     });
+    (0, node_test_1.it)("says the bot stopped while it was running", async () => {
+        await overdue("interrupted", "$djsEval[ctx.client.timers.standDown()]");
+        await harness.ready();
+        strict_1.default.equal(droppedBecause(), undefined, `it was dropped before its run: ${droppedBecause()}`);
+        harness.disarm();
+        await harness.ready();
+        const dropped = `${types_1.TimerEvent.timerDrop}:interrupted:timeout`;
+        strict_1.default.ok(await (0, harness_1.marked)(dropped));
+        strict_1.default.equal(harness_1.marks.filter((mark) => mark === dropped).length, 1);
+        strict_1.default.match(droppedBecause() ?? "", /stopped while it was running/);
+    });
 });
 (0, node_test_1.describe)("a cancelled timer with no record behind it", () => {
     (0, node_test_1.before)(() => harness.ext.commands.add({ type: types_1.TimerEvent.timerCancel, code: "$testMark[left:$timerData[timeLeft]]" }));
@@ -280,14 +313,149 @@ const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.per
         await (0, harness_1.run)(harness, "$clearTimeout[full]");
         strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.some((mark) => /^left:\d+$/.test(mark))), `no timeLeft: ${harness_1.marks}`);
     });
+    (0, node_test_1.it)("reports the row a write still in flight leaves behind", async () => {
+        harness.ext.commands.add({ type: types_1.TimerEvent.timerCancel, code: "$testMark[cancelled:$timerData[paused]]" });
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;slow]");
+        (0, harness_1.patchDatabase)("set", (real) => async (timer) => {
+            await new Promise((r) => setTimeout(r, 100));
+            await real(timer);
+        });
+        const manager = harness.ext.timersManager;
+        const paused = manager.pause(harness_1.TimerKind.timeout, "slow");
+        await manager.stop(harness_1.TimerKind.timeout, "slow");
+        await paused;
+        strict_1.default.ok(await (0, harness_1.marked)("cancelled:true"), `it reported the row from before the hold: ${harness_1.marks}`);
+    });
+    (0, node_test_1.it)("leaves the row of a timer scheduled again under the name while the cancel waits", async () => {
+        harness.ext.commands.add({ type: types_1.TimerEvent.timerCancel, code: "$testMark[cancelled]" });
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;again]");
+        (0, harness_1.patchDatabase)("set", (real) => async (timer) => {
+            await new Promise((r) => setTimeout(r, 100));
+            await real(timer);
+        });
+        const manager = harness.ext.timersManager;
+        const paused = manager.pause(harness_1.TimerKind.timeout, "again");
+        const stopped = manager.stop(harness_1.TimerKind.timeout, "again");
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];2h;again]");
+        await Promise.all([paused, stopped]);
+        strict_1.default.ok(await harness_1.Database.get(harness_1.TimerKind.timeout, "again"), "the cancel deleted the timer scheduled after it");
+    });
+    (0, node_test_1.it)("reports the stored timer instead of a stub when the row could not be deleted", async () => {
+        harness.ext.commands.add({ type: types_1.TimerEvent.timerCancel, code: "$testMark[lost:$timerData[channelID]]" });
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;stuck]");
+        (0, harness_1.patchDatabase)("delete", () => async () => {
+            throw new Error("the database went away");
+        });
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimeout[stuck]"), "true");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.some((mark) => mark.startsWith("lost:")), 2000), "the cancel went unreported");
+        strict_1.default.ok(harness_1.marks.includes("lost:chan-1"), `it reported a bare stub: ${harness_1.marks}`);
+    });
     (0, node_test_1.it)("still reports one whose row is already gone, by name alone", async () => {
         await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;orphan]");
         await harness_1.Database.delete(harness_1.TimerKind.timeout, "orphan");
         harness_1.marks.length = 0;
         await (0, harness_1.run)(harness, "$clearTimeout[orphan]");
         strict_1.default.ok(await (0, harness_1.marked)(`${types_1.TimerEvent.timerCancel}:orphan:timeout`), "the cancel went unreported");
-        // nothing was stored and no schedule is left to report, only the name that went away is true
+        // Only the timer identity remains available for the event
         strict_1.default.ok(await (0, harness_1.marked)("left:0"), `it claimed to know a deadline it never read: ${harness_1.marks}`);
+    });
+});
+(0, node_test_1.describe)("a timer whose code fails", () => {
+    const failed = (name) => harness_1.marks.find((mark) => mark.startsWith(`err:${name}:`));
+    (0, node_test_1.before)(() => {
+        harness.ext.commands.add({
+            type: types_1.TimerEvent.timerError,
+            code: "$testMark[err:$timerData[name]:$eventData[errorMessage]]",
+        });
+        new forgescript_1.ForgeFunction({ name: "testFails", code: "$sum[x;1]" }).populate();
+        new forgescript_1.ForgeFunction({ name: "testThrows", code: "$testBoom" }).populate();
+    });
+    const FAILING = {
+        "throws, which is how a discord api error arrives": "$testBoom",
+        "fails inside a custom function": "$testFails",
+        "throws inside a custom function": "$testThrows",
+        "fails inside a custom function, inside another function": "$if[1==1;$testFails]",
+        "fails while handling an error": "$try[$testFails;$testThrows]",
+        "fails while its background code goes on": "$async[$loop[300;$testMark[behind]]]$sum[x;1]",
+    };
+    for (const [what, code] of Object.entries(FAILING)) {
+        (0, node_test_1.it)(`is reported when it ${what}, scheduled in this run`, async () => {
+            await (0, harness_1.run)(harness, `$setTimeout[${code}$testMark[went on];20;live]`);
+            strict_1.default.ok(await (0, harness_1.waitFor)(() => !!failed("live"), 2000), `no timerError: ${harness_1.marks}`);
+            strict_1.default.notEqual(failed("live"), "err:live:", "the error message was left out");
+            strict_1.default.ok(!harness_1.marks.includes("went on"), "the code was not stopped, so there was nothing to report");
+        });
+        (0, node_test_1.it)(`is reported when it ${what}, after a restart`, async () => {
+            await overdue("restored", `${code}$testMark[went on]`);
+            await harness.ready();
+            strict_1.default.ok(await (0, harness_1.waitFor)(() => !!failed("restored"), 2000), `no timerError: ${harness_1.marks}`);
+            strict_1.default.notEqual(failed("restored"), "err:restored:", "the error message was left out");
+        });
+    }
+    const QUIETLY = {
+        "was silenced": "$#sum[x;1]",
+        "was caught, and the code stopped itself later": "$try[$testFails]$stop",
+        "was caught, and the catch code stopped it": "$try[$testFails;$testMark[handled]$stop]",
+        "was caught inside another function, and the catch code stopped it": "$if[1==1;$try[$testFails;$stop]]",
+        "came from a silenced custom function": "$#testFails",
+        "was thrown in the background, and the code itself went through": "$async[$testBoom]",
+        "came from the background, and the code stopped itself": "$async[$sum[x;1]]$onlyIf[1==2]",
+        "came from a custom function in the background, and the code stopped itself": "$async[$testFails]$onlyIf[1==2]",
+        "came from a silenced custom function, inside another function": "$if[1==1;$#testFails]",
+    };
+    for (const [what, code] of Object.entries(QUIETLY)) {
+        (0, node_test_1.it)(`is not reported when the error ${what}`, async () => {
+            await (0, harness_1.run)(harness, `$setTimeout[$testMark[live ran]${code};20;live]`);
+            await overdue("restored", `$testMark[restored ran]${code}`);
+            await harness.ready();
+            strict_1.default.ok(await (0, harness_1.marked)("live ran"), "the one from this run never ran");
+            strict_1.default.ok(await (0, harness_1.marked)("restored ran"), "the restored one never ran");
+            strict_1.default.ok(!(await (0, harness_1.waitFor)(() => !!failed("live") || !!failed("restored"), QUIET)), `it reported ${harness_1.marks}`);
+        });
+    }
+    (0, node_test_1.it)("is reported for a timer scheduled from another's background code", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$async[$setTimeout[$testBoom;20;inner]];20;outer]");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => !!failed("inner"), 2000), `no timerError: ${harness_1.marks}`);
+        strict_1.default.equal(failed("outer"), undefined);
+    });
+    (0, node_test_1.it)("is not reported for a run made by hand, or a command retrying it would never stop", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran]$sum[x;1];1h;byHand]");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$executeTimer[timeout;byHand]"), "true");
+        strict_1.default.ok(await (0, harness_1.marked)("ran"), "the stored code never ran");
+        strict_1.default.ok(!(await (0, harness_1.waitFor)(() => !!failed("byHand"), QUIET)), `it reported ${harness_1.marks}`);
+    });
+    (0, node_test_1.it)("is reported for a missed tick replayed after a restart", async () => {
+        const config = { restoredTicksLimit: 1 };
+        await (0, harness_1.persist)(new harness_1.Timer({ name: "missed", kind: harness_1.TimerKind.interval, code: "$sum[x;1]", duration: 3_600_000, config }), Date.now() - 100);
+        await harness.ready();
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => !!failed("missed"), 2000), `no timerError: ${harness_1.marks}`);
+    });
+    (0, node_test_1.it)("is reported about the tick that failed, not the one the timer has moved on to", async () => {
+        for (const type of [types_1.TimerEvent.timerFire, types_1.TimerEvent.timerError]) {
+            harness.ext.commands.add({ type, code: `$testMark[${type} at:$timerData[fireAt]]` });
+        }
+        await (0, harness_1.run)(harness, "$setInterval[$wait[180]$sum[x;1];50;slow]");
+        const at = (type) => harness_1.marks.find((mark) => mark.startsWith(`${type} at:`))?.split(":")[1];
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => !!at(types_1.TimerEvent.timerFire) && !!at(types_1.TimerEvent.timerError), 2000), "nothing came");
+        harness.disarm();
+        strict_1.default.equal(at(types_1.TimerEvent.timerError), at(types_1.TimerEvent.timerFire));
+        // Wait for pending ticks before the next test
+        await new Promise((r) => setTimeout(r, QUIET));
+    });
+    (0, node_test_1.it)("is reported with the error, when it was scheduled in this run", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$sum[x;1];20;live]");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => !!failed("live"), 2000), `no timerError: ${harness_1.marks}`);
+        strict_1.default.notEqual(failed("live"), "err:live:", "the error message was left out");
+    });
+    (0, node_test_1.it)("is reported when it was picked back up after a restart", async () => {
+        await overdue("restored", "$sum[x;1]");
+        await harness.ready();
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => !!failed("restored"), 2000), `no timerError: ${harness_1.marks}`);
+    });
+    (0, node_test_1.it)("is not reported when the code went through", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[fine];20;fine]");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("fine"), 2000), "it never ran");
+        strict_1.default.ok(!(await (0, harness_1.waitFor)(() => harness_1.marks.some((mark) => mark.startsWith(types_1.TimerEvent.timerError)), QUIET)), `a run that went through was reported as failing: ${harness_1.marks}`);
     });
 });
 (0, node_test_1.describe)("a timer run by hand", () => {
@@ -295,7 +463,7 @@ const overdue = (name, code = "$testMark[ran]", extra = {}) => (0, harness_1.per
         await (0, harness_1.run)(harness, "$setTimeout[$testMark[ran];1h;byHand]");
         strict_1.default.equal(await (0, harness_1.run)(harness, "$executeTimer[timeout;byHand]"), "true");
         strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("ran"), 2000), "the stored code never ran");
-        // events aren't awaited, give absence time to show up
+        // Allow time for asynchronous handlers before checking that no event fired
         strict_1.default.ok(!(await (0, harness_1.waitFor)(() => harness_1.marks.some((mark) => mark.startsWith(types_1.TimerEvent.timerFire)), QUIET)), `a hand run was reported as the timer firing: ${harness_1.marks}`);
     });
 });

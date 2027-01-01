@@ -42,11 +42,13 @@ function connectionFor(target) {
     const url = process.env[exports.DATABASE_ENV[target]];
     if (!url)
         return null;
-    return { type: target, url };
+    if (target !== "mysql")
+        return { type: target, url };
+    // Without TLS, mysql2 requests the public key that a MySQL 8 login needs only if this is set
+    return { type: target, url, extra: { allowPublicKeyRetrieval: true } };
 }
 let seeded = false;
 exports.marks = [];
-/** Waits for something to become true instead of guessing how long it takes. */
 async function waitFor(condition, timeout = 5000) {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
@@ -84,7 +86,7 @@ function registerMark() {
             return this.success();
         },
     }));
-    // stands in for the user command that throws where nobody expected one
+    // Simulate an unexpected error in a user command
     forgescript_1.FunctionManager.add(new forgescript_1.NativeFunction({
         name: "$testBoom",
         version: "1.0.0",
@@ -95,7 +97,7 @@ function registerMark() {
         },
     }));
 }
-/** forge.db arms this on every connection and never clears it. Unref'd below, the process won't wait on it. */
+/** Delay of a timeout that ForgeDB's `waitForConfig` never clears. Without `unref`, the process would wait for it. */
 const FORGE_DB_WATCHDOG = 10_000;
 const realSetTimeout = globalThis.setTimeout;
 globalThis.setTimeout = ((handler, ms, ...rest) => {
@@ -104,11 +106,12 @@ globalThis.setTimeout = ((handler, ms, ...rest) => {
         handle.unref?.();
     return handle;
 });
-/** Wraps an extension in a client it can believe in, without any of the setup boot() does. */
-function attach(ext) {
+/** Creates a minimal client for extension tests without running `boot()`. */
+function attach(ext, extensions = ["forge.db", "QuorielDB"]) {
     const booted = structuredClone({
         timeoutConfig: ext.options.timeoutConfig,
         intervalConfig: ext.options.intervalConfig,
+        cronConfig: ext.options.cronConfig,
         pruneUnknownGuilds: ext.options.pruneUnknownGuilds,
     });
     const channels = new Map();
@@ -131,8 +134,11 @@ function attach(ext) {
                 await handler();
         },
         disarm() {
-            // the manager's own stand-down, it lets claims go too and a name stops reading as live
+            // Release claims as well as scheduled handles between tests
             ext.timersManager?.standDown();
+            // The next test restores timers in the same process
+            if (ext.timersManager)
+                ext.timersManager["scheduler"].stoodDown = false;
         },
         reset() {
             harness.disarm();
@@ -145,32 +151,37 @@ function attach(ext) {
             guilds.clear();
             users.clear();
             members.clear();
-            // a channel one test registered would otherwise still resolve in the next one
             channels.clear();
             channels.set("chan-1", { id: "chan-1" });
             ext.options.timeoutConfig = structuredClone(booted.timeoutConfig);
             ext.options.intervalConfig = structuredClone(booted.intervalConfig);
+            ext.options.cronConfig = structuredClone(booted.cronConfig);
             ext.options.pruneUnknownGuilds = booted.pruneUnknownGuilds;
         },
     };
     harness.client = {
-        // a migration checks here for the extension it reads the old timers out of
-        options: { extensions: [{ name: "forge.db" }, { name: "QuorielDB" }] },
-        canRespondToBots: () => true,
+        // Migration looks up the source extension on the client
+        options: { extensions: extensions.map((name) => ({ name })) },
+        canRespondToBots: forgescript_1.ForgeClient.prototype.canRespondToBots,
         timeouts: new Map(),
         intervals: new Map(),
         shard: null,
         guilds: {
             cache: {
                 has: (id) => guilds.has(id),
-                // a guild this process cannot see has no members to hand back either
+                // Member lookups require a visible guild. ForgeScript recognizes a guild target by its class
                 get: (id) => guilds.has(id)
-                    ? { id, members: { fetch: async (userID) => members.get(userID) ?? null } }
+                    ? Object.assign(Object.create(discord_js_1.Guild.prototype), {
+                        id,
+                        members: { fetch: async (userID) => members.get(userID) ?? null },
+                    })
                     : undefined,
             },
         },
+        application: { id: "app-1" },
         users: { fetch: async (id) => users.get(id) ?? null },
         channels: {
+            cache: channels,
             fetch: async (id) => {
                 fetches.channels++;
                 if (harness.channelError)
@@ -205,7 +216,7 @@ async function boot(options = {}, target = "sqlite") {
     const folder = "folder" in connection ? connection.folder : undefined;
     const home = process.cwd();
     if (target === "quoriel") {
-        // quoriel hangs its store off the working directory
+        // The QuorielDB store path depends on the working directory
         options = { ...options, storage: "quorieldb" };
         process.chdir(folder);
     }
@@ -271,7 +282,7 @@ function useTempHome(prefix) {
         await structures_1.Database.destroy().catch(() => undefined);
         process.chdir(home);
         try {
-            // only the store in use is closed above, a backend read alongside it may still hold the folder
+            // A second backend may still hold the directory open
             (0, node_fs_1.rmSync)(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
         }
         catch {
@@ -285,8 +296,7 @@ exports.marked = marked;
 const apiError = (status, code, message) => new discord_js_1.DiscordAPIError({ message, code }, code, status, "GET", "/channels/x", {});
 exports.apiError = apiError;
 async function contentsOf(storage) {
-    // not destroyed, both backends hand out one handle per process and closing this one
-    // would pull the live Database out from under whatever still runs
+    // Closing this shared handle would disconnect the active store
     const store = await structures_1.Database.open(storage);
     const all = await store.getAll();
     return all.map((timer) => timer.id).sort();

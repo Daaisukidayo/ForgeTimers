@@ -1,6 +1,7 @@
 import { Snowflake } from "discord.js"
 import { IPersistedVars, VARS_SCHEMA_VERSION } from "./PersistedVars"
 import { missedRuns, nextRun } from "../functions/cron"
+import { overridesOf, readOverrides } from "../functions/overrides"
 import { IStoredOverrides } from "../types"
 
 export enum TimerKind {
@@ -10,16 +11,16 @@ export enum TimerKind {
 }
 
 /**
- * The kinds that run off a gap rather than off an expression.
+ * Timer kinds with a fixed delay or interval.
  */
 export type GapKind = TimerKind.timeout | TimerKind.interval
 
 /**
- * What a timer is scheduled with whatever its kind. A kind adds its own schedule on top.
+ * Scheduling options shared by all timer kinds.
  */
 export interface IBaseTimerOptions {
     /**
-     * The name the timer was scheduled under. Unique per kind.
+     * Timer name, unique within its kind.
      */
     name: string
 
@@ -30,7 +31,7 @@ export interface IBaseTimerOptions {
     path?: string | null
 
     /**
-     * Name of the command it was scheduled from.
+     * Name of the command that scheduled the timer.
      */
     commandName?: string | null
 
@@ -45,21 +46,26 @@ export interface IBaseTimerOptions {
     args?: string[]
 
     /**
-     * Options the call spelled out.
+     * Options explicitly set when scheduling the timer.
      */
     config?: IStoredOverrides | null
+
+    /**
+     * Custom data associated with the timer.
+     */
+    data?: string | null
 
     vars?: IPersistedVars
 }
 
 /**
- * A timer that runs once, a delay from now.
+ * A timeout that runs once after a specified delay.
  */
 export interface ITimeoutStartOptions extends IBaseTimerOptions {
     kind: TimerKind.timeout
 
     /**
-     * How long from now it runs, in ms.
+     * Delay in milliseconds. Fractional milliseconds are truncated toward zero.
      */
     duration: number
 }
@@ -71,35 +77,35 @@ export interface IIntervalStartOptions extends IBaseTimerOptions {
     kind: TimerKind.interval
 
     /**
-     * The gap between ticks, in ms.
+     * Time between ticks in milliseconds. Fractional milliseconds are truncated toward zero.
      */
     duration: number
 }
 
 /**
- * A timer that keeps to an expression, has no duration of its own.
+ * A timer scheduled by a cron expression.
  */
 export interface ICronStartOptions extends IBaseTimerOptions {
     kind: TimerKind.cron
 
     /**
-     * The cron expression it runs on.
+     * The cron expression that determines the schedule.
      */
     cron: string
 
     /**
-     * Zone the expression is read in, null for the process zone.
+     * Time zone for the cron expression, or null for the process time zone.
      */
     timezone?: string | null
 }
 
 /**
- * Whichever schedule a kind takes.
+ * Scheduling options for any timer kind.
  */
 export type ITimerStartOptions = ITimeoutStartOptions | IIntervalStartOptions | ICronStartOptions
 
 /**
- * A stored row.
+ * A persisted timer record.
  */
 export interface ITimer extends IBaseTimerOptions {
     id: string
@@ -108,7 +114,7 @@ export interface ITimer extends IBaseTimerOptions {
     timestamp: number
 
     /**
-     * The variable schema this timer was written under.
+     * Variable schema version used to store this timer.
      */
     version?: number | null
 
@@ -118,17 +124,17 @@ export interface ITimer extends IBaseTimerOptions {
     duration: number
 
     /**
-     * The cron expression a cron timer runs on.
+     * The cron expression that determines the schedule.
      */
     cron?: string | null
 
     /**
-     * Zone the expression is read in, null for the process zone.
+     * Time zone for the cron expression, or null for the process time zone.
      */
     timezone?: string | null
 
     /**
-     * Absolute unix ms timestamp of the next time this should fire.
+     * Next execution time as a Unix timestamp in milliseconds.
      */
     fireAt: number
 
@@ -140,12 +146,12 @@ export interface ITimer extends IBaseTimerOptions {
 
 export class Timer implements ITimer {
     /**
-     * Variable schema this build writes.
+     * Variable schema version used for new records.
      */
     public static readonly SCHEMA_VERSION = VARS_SCHEMA_VERSION
 
     /**
-     * Primary keys are `varchar(255)` on mysql, and a longer id is rejected.
+     * Maximum ID length supported by the MySQL `varchar(255)` primary key.
      */
     public static readonly MAX_ID_LENGTH = 255
 
@@ -155,7 +161,7 @@ export class Timer implements ITimer {
     public id: string
 
     /**
-     * Name it was scheduled under.
+     * The registered timer name.
      */
     public name: string
 
@@ -170,18 +176,18 @@ export class Timer implements ITimer {
     public code: string
 
     /**
-     * Path of the command it was scheduled from.
+     * Path of the command that scheduled the timer.
      */
     public path?: string | null
 
     /**
-     * Name of the command it was scheduled from.
+     * Name of the command that scheduled the timer.
      */
     public commandName?: string | null
 
     /**
-     * Variable schema this row was written under.
-     * Null predates it and means v0.
+     * Variable schema version used to store this timer.
+     * A null version identifies legacy records using version 0.
      */
     public version?: number | null
 
@@ -191,22 +197,22 @@ export class Timer implements ITimer {
     public duration: number
 
     /**
-     * Cron expression, when it is a cron.
+     * Cron expression for cron timers.
      */
     public cron?: string | null
 
     /**
-     * Zone the expression is read in, null for the process zone.
+     * Time zone for the cron expression, or null for the process time zone.
      */
     public timezone?: string | null
 
     /**
-     * When it was scheduled, unix ms.
+     * Creation time as a Unix timestamp in milliseconds.
      */
     public timestamp: number
 
     /**
-     * When it is next due, unix ms.
+     * Next execution time as a Unix timestamp in milliseconds.
      */
     public fireAt: number
 
@@ -241,17 +247,22 @@ export class Timer implements ITimer {
     public args?: string[]
 
     /**
-     * Options the call spelled out.
+     * Options explicitly set when scheduling the timer.
      */
     public config?: IStoredOverrides | null
 
     /**
-     * Variables at scheduling time, the serializable ones.
+     * Custom data associated with the timer.
+     */
+    public data?: string | null
+
+    /**
+     * Serializable variables captured when the timer was scheduled.
      */
     public vars?: IPersistedVars
 
     constructor(options?: ITimerStartOptions) {
-        this.name = options?.name ?? ""
+        this.name = Timer.storable(options?.name ?? "")
         this.kind = options?.kind ?? TimerKind.timeout
         this.id = Timer.idOf(this.kind, this.name)
         this.code = options?.code ?? ""
@@ -263,12 +274,13 @@ export class Timer implements ITimer {
         this.authorID = options?.authorID ?? null
         this.messageID = options?.messageID ?? null
         this.args = options?.args
-        this.config = options?.config ?? null
+        // JSON turns Infinity into null
+        this.config = overridesOf(readOverrides(options?.config ?? {}))
+        this.data = options?.data == null ? null : Timer.storable(options.data)
         this.vars = options?.vars
         this.timestamp = Date.now()
         this.pausedAt = null
 
-        // a cron owns no gap
         if (options?.kind === TimerKind.cron) {
             this.cron = options.cron
             this.timezone = options.timezone ?? null
@@ -277,22 +289,20 @@ export class Timer implements ITimer {
         } else {
             this.cron = null
             this.timezone = null
-            this.duration = options?.duration ?? 0
+            this.duration = Math.trunc(options?.duration ?? 0)
             this.fireAt = this.timestamp + this.duration
         }
     }
 
     /**
-     * A timer with nothing but its identity, for reporting one that is already gone.
-     * @param kind Timer kind.
-     * @param name Timer name.
+     * Creates an identity-only timer for events after the original record is gone.
      */
     public static stub(kind: TimerKind, name: string) {
         const now = Date.now()
 
         return Timer.from({
             id: Timer.idOf(kind, name),
-            name,
+            name: Timer.storable(name),
             kind,
             code: "",
             duration: 0,
@@ -304,27 +314,26 @@ export class Timer implements ITimer {
     }
 
     /**
-     * Whether it keeps to an expression rather than a gap.
+     * Whether the timer uses a cron expression.
      */
     public isCron(): this is Timer & { cron: string } {
         return this.kind === TimerKind.cron && typeof this.cron === "string" && this.cron.length > 0
     }
 
     /**
-     * Whether it is on hold, neither running nor falling behind.
+     * Whether the timer is paused.
      */
     public isPaused() {
         return typeof this.pausedAt === "number"
     }
 
     /**
-     * Rebuilds a timer from a stored row, for a backend that hands back plain data. Folds a pre-2.0.0 `hostID` into `authorID`.
-     * @param data Row to rebuild.
+     * Rebuilds a timer from a plain record and maps the legacy `hostID` field from versions before 2.0.0 to `authorID`.
      */
     public static from(data: ITimer) {
         const timer = Object.assign(Object.create(Timer.prototype), data) as Timer & { hostID?: Snowflake | null }
 
-        if (timer.authorID === undefined) timer.authorID = timer.hostID ?? null
+        timer.authorID ??= timer.hostID ?? null
         delete timer.hostID
 
         return timer as Timer
@@ -332,31 +341,35 @@ export class Timer implements ITimer {
 
     /**
      * Builds the primary key for a timer.
-     * @param kind Timer kind.
-     * @param name Timer name.
      */
     public static idOf(kind: TimerKind, name: string) {
-        return `${kind}:${name}`
+        return Timer.storable(`${kind}:${name}`)
     }
 
     /**
-     * Longest usable name, since the id carries the kind too.
-     * @param kind Timer kind.
+     * @internal Replaces half an emoji, which natives such as `$cropText` can leave, with one U+FFFD.
+     * Databases return it as one or three of these characters, so several in a row become one too.
+     */
+    public static storable(text: string) {
+        return String(text).replace(/[\p{Cs}\ufffd]+/gu, "\ufffd")
+    }
+
+    /**
+     * Maximum name length after accounting for the kind and separator in the primary key.
      */
     public static maxNameLength(kind: TimerKind) {
         return Timer.MAX_ID_LENGTH - Timer.idOf(kind, "").length
     }
 
     /**
-     * Time left before it is due.
+     * Returns the remaining delay in milliseconds, frozen while paused and clamped to zero.
      */
     public timeLeft() {
-        // a paused timer stopped counting down the moment it was paused
         return Math.max(this.fireAt - (this.pausedAt ?? Date.now()), 0)
     }
 
     /**
-     * How long past due it is, 0 when not yet.
+     * Milliseconds past the deadline, or zero for paused timers and timers that are not overdue.
      */
     public overdueBy() {
         if (this.isPaused()) return 0
@@ -364,7 +377,7 @@ export class Timer implements ITimer {
     }
 
     /**
-     * Whether it came due while the app was down.
+     * Returns true when the deadline has arrived and the timer is not paused.
      */
     public isOverdue() {
         if (this.isPaused()) return false
@@ -372,13 +385,12 @@ export class Timer implements ITimer {
     }
 
     /**
-     * Ticks elapsed since it was last due. Always 0 for timeouts, they fire once.
-     * @param limit Most worth counting. A cron counts them one by one.
+     * Counts missed occurrences including the due tick. Paused timers and timeouts return zero.
+     * @param limit Cron replay limit. Counting stops after the first occurrence beyond this limit.
      */
     public missedTicks(limit = Infinity) {
-        if (this.isPaused()) return 0
+        if (!this.isOverdue()) return 0
 
-        // an expression has no gap to divide by, only up to the limit
         if (this.isCron()) return missedRuns(this.cron, this.fireAt, limit, this.timezone)
 
         if (this.kind !== TimerKind.interval || this.duration <= 0) return 0
@@ -386,7 +398,7 @@ export class Timer implements ITimer {
     }
 
     /**
-     * Pushes the due time a full duration out, dropping the phase. For an abandoned tick.
+     * Moves the deadline to the next cron match or, for other timers, to a full delay from now.
      */
     public scheduleNext() {
         this.fireAt = this.isCron() ? nextRun(this.cron, Date.now(), this.timezone) : Date.now() + this.duration
@@ -394,18 +406,19 @@ export class Timer implements ITimer {
     }
 
     /**
-     * Steps whole ticks into the future, keeping the phase. A slow run shifts by ticks, not by itself.
+     * Advances by whole ticks to preserve the original schedule even after a slow run.
+     * @param from Unix timestamp in milliseconds that the new deadline must follow. Defaults to the current time.
+     * Pass `fireAt` to advance by one tick.
      */
-    public advance() {
-        // measured from the occurrence just run, a slow one shifts by whole occurrences
+    public advance(from = Date.now()) {
         if (this.isCron()) {
-            this.fireAt = nextRun(this.cron, Math.max(this.fireAt, Date.now()), this.timezone)
+            this.fireAt = nextRun(this.cron, Math.max(this.fireAt, from), this.timezone)
             return this
         }
 
         if (this.duration <= 0) return this.scheduleNext()
 
-        const ticks = Math.max(1, Math.floor((Date.now() - this.fireAt) / this.duration) + 1)
+        const ticks = Math.max(1, Math.floor((from - this.fireAt) / this.duration) + 1)
         this.fireAt += ticks * this.duration
         return this
     }
@@ -413,12 +426,12 @@ export class Timer implements ITimer {
 
 export class MongoTimer extends Timer {
     /**
-     * The object id for MongoDB.
+     * The MongoDB object ID.
      */
     public mongoId?: string
 
     /**
-     * What builds before 2.0.0 wrote the author under, read beside {@link Timer.authorID} on mongo alone.
+     * Legacy MongoDB author field used before 2.0.0 and read alongside {@link Timer.authorID}.
      */
     public hostID?: Snowflake | null
 }

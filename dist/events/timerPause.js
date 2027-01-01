@@ -1,12 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-const managers_1 = require("../managers");
-exports.default = new managers_1.TimerEventHandler({
+const handlers_1 = require("../handlers");
+const runCommands_1 = require("../functions/runCommands");
+exports.default = new handlers_1.TimerEventHandler({
     name: "timerPause",
     version: "2.0.0",
-    description: "Triggered when a timer is put on hold",
-    listener(environment) {
-        (0, managers_1.runCommands)(this, "timerPause", environment);
+    description: "This event is fired when a timer is paused",
+    listener(payload) {
+        (0, runCommands_1.runCommands)(this, "timerPause", payload);
     },
 });
 //# sourceMappingURL=timerPause.js.map

@@ -10,7 +10,7 @@ import {
     Logger,
     NativeFunction,
 } from "@tryforge/forgescript"
-import { DiscordAPIError } from "discord.js"
+import { DiscordAPIError, Guild } from "discord.js"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -28,7 +28,8 @@ export type TestDatabase = "sqlite" | "postgres" | "mysql" | "mongodb" | "quorie
 export type SqlDatabase = Exclude<TestDatabase, "sqlite" | "quoriel">
 
 export type TestConnection =
-    { type: "better-sqlite3" | "quoriel"; folder: string } | { type: "postgres" | "mysql" | "mongodb"; url: string }
+    | { type: "better-sqlite3" | "quoriel"; folder: string }
+    | { type: "postgres" | "mysql" | "mongodb"; url: string; extra?: object }
 
 export const DATABASE_ENV: Record<SqlDatabase, string> = {
     postgres: "FORGETIMERS_TEST_POSTGRES",
@@ -44,8 +45,10 @@ export function connectionFor(target: TestDatabase): TestConnection | null {
 
     const url = process.env[DATABASE_ENV[target]]
     if (!url) return null
+    if (target !== "mysql") return { type: target, url }
 
-    return { type: target, url }
+    // Without TLS, mysql2 requests the public key that a MySQL 8 login needs only if this is set
+    return { type: target, url, extra: { allowPublicKeyRetrieval: true } }
 }
 
 export interface IFakeTarget {
@@ -81,7 +84,6 @@ let seeded = false
 
 export const marks: string[] = []
 
-/** Waits for something to become true instead of guessing how long it takes. */
 export async function waitFor(condition: () => boolean | Promise<boolean>, timeout = 5000) {
     const deadline = Date.now() + timeout
 
@@ -126,7 +128,7 @@ function registerMark() {
         })
     )
 
-    // stands in for the user command that throws where nobody expected one
+    // Simulate an unexpected error in a user command
     FunctionManager.add(
         new NativeFunction({
             name: "$testBoom",
@@ -140,7 +142,7 @@ function registerMark() {
     )
 }
 
-/** forge.db arms this on every connection and never clears it. Unref'd below, the process won't wait on it. */
+/** Delay of a timeout that ForgeDB's `waitForConfig` never clears. Without `unref`, the process would wait for it. */
 const FORGE_DB_WATCHDOG = 10_000
 
 const realSetTimeout = globalThis.setTimeout
@@ -150,11 +152,12 @@ globalThis.setTimeout = ((handler: never, ms?: number, ...rest: never[]) => {
     return handle
 }) as typeof globalThis.setTimeout
 
-/** Wraps an extension in a client it can believe in, without any of the setup boot() does. */
-export function attach(ext: ForgeTimers): ITestClient {
+/** Creates a minimal client for extension tests without running `boot()`. */
+export function attach(ext: ForgeTimers, extensions = ["forge.db", "QuorielDB"]): ITestClient {
     const booted = structuredClone({
         timeoutConfig: ext.options.timeoutConfig,
         intervalConfig: ext.options.intervalConfig,
+        cronConfig: ext.options.cronConfig,
         pruneUnknownGuilds: ext.options.pruneUnknownGuilds,
     })
     const channels = new Map<string, unknown>()
@@ -178,8 +181,10 @@ export function attach(ext: ForgeTimers): ITestClient {
             for (const handler of handlers) await handler()
         },
         disarm() {
-            // the manager's own stand-down, it lets claims go too and a name stops reading as live
+            // Release claims as well as scheduled handles between tests
             ext.timersManager?.standDown()
+            // The next test restores timers in the same process
+            if (ext.timersManager) ext.timersManager["scheduler"].stoodDown = false
         },
         reset() {
             harness.disarm()
@@ -195,35 +200,40 @@ export function attach(ext: ForgeTimers): ITestClient {
             users.clear()
             members.clear()
 
-            // a channel one test registered would otherwise still resolve in the next one
             channels.clear()
             channels.set("chan-1", { id: "chan-1" })
 
             ext.options.timeoutConfig = structuredClone(booted.timeoutConfig)
             ext.options.intervalConfig = structuredClone(booted.intervalConfig)
+            ext.options.cronConfig = structuredClone(booted.cronConfig)
             ext.options.pruneUnknownGuilds = booted.pruneUnknownGuilds
         },
     }
 
     harness.client = {
-        // a migration checks here for the extension it reads the old timers out of
-        options: { extensions: [{ name: "forge.db" }, { name: "QuorielDB" }] },
-        canRespondToBots: () => true,
+        // Migration looks up the source extension on the client
+        options: { extensions: extensions.map((name) => ({ name })) },
+        canRespondToBots: ForgeClient.prototype.canRespondToBots,
         timeouts: new Map<string, NodeJS.Timeout>(),
         intervals: new Map<string, NodeJS.Timeout>(),
         shard: null,
         guilds: {
             cache: {
                 has: (id: string) => guilds.has(id),
-                // a guild this process cannot see has no members to hand back either
+                // Member lookups require a visible guild. ForgeScript recognizes a guild target by its class
                 get: (id: string) =>
                     guilds.has(id)
-                        ? { id, members: { fetch: async (userID: string) => members.get(userID) ?? null } }
+                        ? Object.assign(Object.create(Guild.prototype), {
+                              id,
+                              members: { fetch: async (userID: string) => members.get(userID) ?? null },
+                          })
                         : undefined,
             },
         },
+        application: { id: "app-1" },
         users: { fetch: async (id: string) => users.get(id) ?? null },
         channels: {
+            cache: channels,
             fetch: async (id: string) => {
                 fetches.channels++
                 if (harness.channelError) throw harness.channelError
@@ -267,7 +277,7 @@ export async function boot(
     const home = process.cwd()
 
     if (target === "quoriel") {
-        // quoriel hangs its store off the working directory
+        // The QuorielDB store path depends on the working directory
         options = { ...options, storage: "quorieldb" }
         process.chdir(folder!)
     } else if (!seeded) {
@@ -358,7 +368,7 @@ export function useTempHome(prefix: string) {
         process.chdir(home)
 
         try {
-            // only the store in use is closed above, a backend read alongside it may still hold the folder
+            // A second backend may still hold the directory open
             rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
         } catch {
             void 0
@@ -374,15 +384,14 @@ export const apiError = (status: number, code: number, message: string) =>
     new DiscordAPIError({ message, code } as never, code, status, "GET", "/channels/x", {})
 
 export async function contentsOf(storage: TimerStorage) {
-    // not destroyed, both backends hand out one handle per process and closing this one
-    // would pull the live Database out from under whatever still runs
+    // Closing this shared handle would disconnect the active store
     const store = await Database.open(storage)
     const all = await store.getAll()
 
     return all.map((timer) => timer.id).sort()
 }
 
-type DatabaseCall = "set" | "delete" | "get" | "getAll" | "wipe"
+type DatabaseCall = "set" | "delete" | "get" | "getAll" | "replace" | "wipe"
 
 const patched = new Map<DatabaseCall, unknown>()
 

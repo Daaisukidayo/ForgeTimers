@@ -1,3 +1,4 @@
+import { Logger } from "@tryforge/forgescript"
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { Database, marks, persist, run, TestHarness, Timer, TimerKind, useHarness, waitFor } from "./support/harness"
@@ -55,12 +56,18 @@ describe("$setTimeout", () => {
         assert.ok(await waitFor(() => marks.includes("fired:user-9"), 2000), "it never ran")
     })
 
+    it("refuses an endless wait, which would never fire and could not be stored", async () => {
+        assert.equal(await run(harness, "$setTimeout[x;Infinity;endless]"), null)
+
+        assert.equal(harness.client.timeouts.has("endless"), false, "it was armed anyway")
+    })
+
     it("leaves an unnamed timeout out of the database", async () => {
         await run(harness, "$setTimeout[x;1s]")
         assert.equal((await Database.getAll()).length, 0)
     })
 
-    it("survives a duration past node's 32-bit cap", async () => {
+    it("survives a duration past the 32-bit cap of Node.js", async () => {
         await run(harness, "$setTimeout[$testMark[distant];90d;distant]")
 
         const row = await Database.get(TimerKind.timeout, "distant")
@@ -80,6 +87,16 @@ describe("$setTimeout", () => {
         const row = await Database.get(TimerKind.timeout, "n")
         assert.equal(row!.code, "second")
         assert.equal(row!.duration, 7_200_000)
+    })
+
+    it("warns about a replacement but not about a timeout that starts itself again", async (t) => {
+        const warn = t.mock.method(Logger, "warn", () => undefined)
+        await run(harness, "$setTimeout[$setTimeout[$testMark[again];20;n];20;n]")
+        assert.ok(await waitFor(() => marks.includes("again")), "the timeout did not start again")
+        assert.equal(warn.mock.callCount(), 0)
+
+        await run(harness, "$setTimeout[first;1h;other]$setTimeout[second;1h;other]")
+        assert.equal(warn.mock.callCount(), 1)
     })
 
     it("refuses a name too long for the key column", async () => {
@@ -112,6 +129,21 @@ describe("$setTimeout", () => {
     })
 })
 
+it("rejects unsafe durations and deadlines before changing a timer", async () => {
+    for (const fn of ["$setTimeout", "$setInterval"]) {
+        for (const value of ["1e40", String(Number.MAX_SAFE_INTEGER)]) {
+            assert.equal(await run(harness, fn + "[x;" + value + ";huge]"), null)
+        }
+    }
+    assert.equal((await Database.getAll()).length, 0)
+    await run(harness, "$setTimeout[x;1h;a]")
+    const before = await Database.get(TimerKind.timeout, "a")
+    assert.notEqual(await run(harness, "$rescheduleTimer[timeout;a;1e40]"), "true")
+    const delta = Number.MAX_SAFE_INTEGER - Date.now() - 1000
+    assert.notEqual(await run(harness, `$extendTimer[timeout;a;${delta}]`), "true")
+    assert.equal((await Database.get(TimerKind.timeout, "a"))?.fireAt, before?.fireAt)
+})
+
 describe("$setInterval", () => {
     it("persists a named interval and arms it", async () => {
         await run(harness, "$setInterval[$sendMessage[tick];5m;pulse]")
@@ -123,9 +155,15 @@ describe("$setInterval", () => {
         assert.equal(harness.client.intervals.has("pulse"), true)
     })
 
+    it("refuses an endless tick, which would never come and could not be stored", async () => {
+        assert.equal(await run(harness, "$setInterval[x;Infinity;endless]"), null)
+
+        assert.equal(harness.client.intervals.has("endless"), false, "it was armed anyway")
+    })
+
     it("leaves an unnamed interval out of the database, the way an unnamed timeout is left out", async () => {
-        // an unnamed interval is registered nowhere, a real one would outlive the test with nothing to stop it
-        const schedule = require("../functions/schedule") as { setLongInterval: unknown }
+        // Anonymous intervals cannot be canceled by name during cleanup
+        const schedule = require("../functions/longTimers") as { setLongInterval: unknown }
         const real = schedule.setLongInterval
 
         const armed: number[] = []
@@ -147,7 +185,7 @@ describe("$setInterval", () => {
         assert.equal((await Database.getAll()).length, 0, "an oversized name must not reach the database")
     })
 
-    it("takes a zero duration, which forgescript runs on the event loop", async () => {
+    it("takes a zero duration, which ForgeScript runs on the event loop", async () => {
         await run(harness, "$setInterval[$testMark[tick];;n]")
 
         const ticked = await waitFor(() => marks.filter((mark) => mark === "tick").length >= 2, 2000)
@@ -174,6 +212,16 @@ describe("$clearTimeout and $clearInterval", () => {
 
         assert.equal(await Database.get(TimerKind.interval, "n"), null)
         assert.equal(harness.client.intervals.has("n"), false)
+    })
+
+    it("cancels a restored timeout whose name was cut in the middle of an emoji", async () => {
+        await run(harness, "$setTimeout[x;1h;$cropText[Party 🎉;0;7]]")
+        harness.disarm()
+        await harness.ready()
+
+        assert.equal(await run(harness, "$clearTimeout[$cropText[Party 🎉;0;7]]"), "true")
+        assert.equal(harness.client.timeouts.size, 0)
+        assert.equal(await Database.count(), 0)
     })
 
     it("reports false for a timer that was never running", async () => {
@@ -217,6 +265,16 @@ describe("a name used by both kinds at once", () => {
 
         assert.equal(await Database.get(TimerKind.timeout, "n"), null)
         assert.ok(await Database.get(TimerKind.interval, "n"), "the interval's row went with it")
+    })
+
+    it("counts paused records in filtered cancellation but only active schedules in a wipe", async () => {
+        await run(harness, "$setTimeout[$testMark[t];1h;n]$setInterval[$testMark[i];1h;n]")
+        assert.equal(await run(harness, "$pauseTimer[timeout;n]"), "true")
+        assert.equal(await run(harness, "$clearTimers[paused;true]"), "1")
+        assert.equal(await run(harness, "$timerExists[timeout;n]"), "false")
+        assert.equal(await run(harness, "$pauseTimer[interval;n]"), "true")
+        assert.equal(await run(harness, "$wipeTimers"), "0")
+        assert.deepEqual(await Database.getAll(), [])
     })
 
     it("wipes both", async () => {
@@ -346,7 +404,7 @@ describe("$timerRunning", () => {
 
         marks.length = 0
 
-        // a restored overdue run holds its name with nothing scheduled, and used to read as false
+        // A restored overdue timer holds a claim before a handle exists
         await persist(
             new Timer({
                 name: "late",
@@ -407,4 +465,16 @@ describe("$setCron", () => {
         await run(harness, `$setCron[x;0 9 * * *;${"x".repeat(300)}]`)
         assert.equal((await Database.getAll()).length, 0, "an oversized name must not reach the database")
     })
+})
+
+it("truncates fractional milliseconds for new and updated timers", async () => {
+    assert.equal(await run(harness, "$setTimeout[hello;$math[1000000/3];fraction]"), "")
+    assert.equal((await Database.get(TimerKind.timeout, "fraction"))?.duration, 333333)
+    assert.equal(await run(harness, "$setInterval[hello;60000.9;fraction]"), "")
+    assert.equal((await Database.get(TimerKind.interval, "fraction"))?.duration, 60000)
+    assert.equal(await run(harness, "$rescheduleTimer[interval;fraction;70000.75]"), "true")
+    const row = await Database.get(TimerKind.interval, "fraction")
+    assert.equal(row?.duration, 70000)
+    assert.equal(await run(harness, "$extendTimer[interval;fraction;-10.9]"), "true")
+    assert.equal((await Database.get(TimerKind.interval, "fraction"))?.fireAt, row!.fireAt - 10)
 })

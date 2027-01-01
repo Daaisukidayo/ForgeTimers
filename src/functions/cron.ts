@@ -1,33 +1,48 @@
 import { CronExpressionParser } from "cron-parser"
 
 /**
- * An expression walking forward from `from`. Throws on one that can't be read.
- * @param expression Cron expression.
- * @param from Moment to start at, unix ms.
- * @param timezone Zone to read it in. Empty or null is the process zone.
+ * Parses a cron expression starting at `from`. Throws on invalid input.
+ * @param from Starting Unix timestamp in milliseconds.
+ * @param timezone Time zone. Empty or null uses the process time zone.
  */
 function parse(expression: string, from: number, timezone?: string | null) {
-    return CronExpressionParser.parse(expression, { currentDate: new Date(from), tz: timezone || undefined })
+    // The parser reads an empty expression as every minute, but a timer without one has no schedule
+    if (!expression) throw new Error("the expression is empty")
+    return CronExpressionParser.parse(expression, {
+        currentDate: new Date(from),
+        tz: timezone || undefined,
+        // Without a seed, H gets a new random value on every parse
+        hashSeed: expression,
+    })
 }
 
 /**
- * When an expression next comes round.
- * @param expression Cron expression.
- * @param from Moment to look forward from, unix ms.
- * @param timezone Zone to read it in. Empty or null is the process zone.
- * @returns Next match, unix ms.
+ * Returns the next execution time for a cron expression.
+ * @param from Starting Unix timestamp in milliseconds.
+ * @param timezone Time zone. Empty or null uses the process time zone.
+ * @returns The next matching Unix timestamp in milliseconds.
  */
 export function nextRun(expression: string, from: number, timezone?: string | null) {
     return parse(expression, from, timezone).next().getTime()
 }
 
 /**
- * Counts occurrences since `from`, up to `limit`.
- * @param expression Cron expression.
- * @param from When it was last due, unix ms.
- * @param limit Most worth counting, nothing replays more.
- * @param timezone Zone to read it in. Empty or null is the process zone.
- * @returns How many fell between `from` and now, `limit + 1` once past the limit.
+ * Returns upcoming execution times for a cron expression.
+ * @param from Starting Unix timestamp in milliseconds.
+ * @param timezone Time zone. Empty or null uses the process time zone.
+ * @returns Matching Unix timestamps in milliseconds, in chronological order.
+ */
+export function nextRuns(expression: string, from: number, count: number, timezone?: string | null) {
+    const parsed = parse(expression, from, timezone)
+    return Array.from({ length: count }, () => parsed.next().getTime())
+}
+
+/**
+ * Counts missed cron occurrences, including the first one beyond the replay limit.
+ * @param from Previous deadline as a Unix timestamp in milliseconds.
+ * @param limit Maximum number of occurrences to replay.
+ * @param timezone Time zone. Empty or null uses the process time zone.
+ * @returns Zero when replay is disabled, otherwise the number missed up to `limit + 1`.
  */
 export function missedRuns(expression: string, from: number, limit: number, timezone?: string | null) {
     const now = Date.now()
@@ -44,9 +59,8 @@ export function missedRuns(expression: string, from: number, limit: number, time
 
 /**
  * Parses an expression without scheduling anything.
- * @param expression Cron expression.
- * @param timezone Zone to read it in. Empty or null is the process zone.
- * @returns What is wrong with it, null when nothing is.
+ * @param timezone Time zone. Empty or null uses the process time zone.
+ * @returns A validation error or null for a valid expression.
  */
 export function cronError(expression: string, timezone?: string | null) {
     try {

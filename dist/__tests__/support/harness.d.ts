@@ -19,6 +19,7 @@ export type TestConnection = {
 } | {
     type: "postgres" | "mysql" | "mongodb";
     url: string;
+    extra?: object;
 };
 export declare const DATABASE_ENV: Record<SqlDatabase, string>;
 export declare function connectionFor(target: TestDatabase): TestConnection | null;
@@ -53,10 +54,9 @@ export interface ITestClient {
     reset(): void;
 }
 export declare const marks: string[];
-/** Waits for something to become true instead of guessing how long it takes. */
 export declare function waitFor(condition: () => boolean | Promise<boolean>, timeout?: number): Promise<boolean>;
-/** Wraps an extension in a client it can believe in, without any of the setup boot() does. */
-export declare function attach(ext: ForgeTimers): ITestClient;
+/** Creates a minimal client for extension tests without running `boot()`. */
+export declare function attach(ext: ForgeTimers, extensions?: string[]): ITestClient;
 export declare function boot(options?: ConstructorParameters<typeof ForgeTimers>[0], target?: TestDatabase): Promise<ITestClient & {
     folder: string | undefined;
     cleanup: () => Promise<void>;
@@ -73,7 +73,7 @@ export declare function useTempHome(prefix: string): string;
 export declare const marked: (mark: string) => Promise<boolean>;
 export declare const apiError: (status: number, code: number, message: string) => DiscordAPIError;
 export declare function contentsOf(storage: TimerStorage): Promise<string[]>;
-type DatabaseCall = "set" | "delete" | "get" | "getAll" | "wipe";
+type DatabaseCall = "set" | "delete" | "get" | "getAll" | "replace" | "wipe";
 export declare function patchDatabase<K extends DatabaseCall>(call: K, make: (real: (typeof Database)[K]) => (typeof Database)[K]): void;
 export declare function restoreDatabase(): void;
 export declare function persist(timer: Timer, fireAt?: number): Promise<Timer>;

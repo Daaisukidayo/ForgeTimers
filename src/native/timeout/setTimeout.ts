@@ -1,56 +1,76 @@
-import { Arg, IExtendedCompiledFunctionField, NativeFunction } from "@tryforge/forgescript"
-import { ForgeTimers, Timer, TimerKind } from "../.."
-import { snapshotRunner, snapshotVars } from "../../structures"
-import { setLongTimeout } from "../../functions/schedule"
+import { ArgType, type IExtendedCompiledFunctionField, NativeFunction } from "@tryforge/forgescript"
+import { TimerKind } from "../../structures/Timer"
+import { normalizeDelay } from "../../functions/longTimers"
 import { overridesOf } from "../../functions/overrides"
-import { originOf, schedulingError } from "../../functions/scheduling"
+import { nameFits, scheduleTimer, schedulingError } from "../../functions/scheduleTimer"
 
 export default new NativeFunction({
     name: "$setTimeout",
     version: "1.0.0",
-    description: "Executes code after given duration",
+    description: "Executes code after the given delay",
     unwrap: false,
     brackets: true,
     args: [
-        Arg.requiredString("code", "The code to execute"),
-        Arg.optionalTime("time", "How long to wait for before running this code"),
-        Arg.optionalString("name", "The name for this timeout"),
-        Arg.optionalBoolean("persist", "Whether this timeout is re-armed on startup, overriding timeoutConfig"),
-        Arg.optionalTime(
-            "maxOverdue",
-            "How late this timeout may be on startup before it is discarded, overriding timeoutConfig"
-        ),
+        {
+            name: "code",
+            description: "The code to execute",
+            rest: false,
+            required: true,
+            type: ArgType.String,
+        },
+        {
+            name: "time",
+            description: "How long to wait for before running this code",
+            rest: false,
+            type: ArgType.Time,
+            check: (ms: number) => normalizeDelay(ms) !== undefined,
+        },
+        {
+            name: "name",
+            description: "The name for this timeout",
+            rest: false,
+            type: ArgType.String,
+            check: nameFits(TimerKind.timeout),
+        },
+        {
+            name: "persist",
+            description: "Whether this timeout is re-armed on startup, overriding timeoutConfig",
+            rest: false,
+            type: ArgType.Boolean,
+        },
+        {
+            name: "maxOverdue",
+            description:
+                "The maximum delay in milliseconds before startup discards this timeout, leave empty to use timeoutConfig",
+            rest: false,
+            type: ArgType.Time,
+            check: (ms: number) => ms >= 0,
+        },
+        {
+            name: "data",
+            description: "The data to store with this timeout, available through $timerData[data]",
+            rest: false,
+            type: ArgType.String,
+        },
     ],
     async execute(ctx) {
         const code = this.data.fields![0] as IExtendedCompiledFunctionField
 
-        const { args, return: rt } = await this["resolveMultipleArgs"](ctx, 1, 2, 3, 4)
+        const { args, return: rt } = await this["resolveMultipleArgs"](ctx, 1, 2, 3, 4, 5)
         if (!this["isValidReturnType"](rt)) return rt
-        const [time, name, persist, maxOverdue] = args
+        const [time, name, persist, maxOverdue, data] = args
 
-        const invalid = schedulingError(code, TimerKind.timeout, name, { maxOverdue })
-        if (invalid) return this.customError(invalid)
+        const invalid = schedulingError(this, ctx, code)
+        if (invalid) return invalid
 
-        const duration = time || 0
-        const { runtime, run, carries } = snapshotRunner(ctx, (tick) => this["resolveCode"](tick, code).catch(ctx.noop))
-
-        if (!name) {
-            setLongTimeout(duration, run)
-            return this.success()
-        }
-
-        const timer = new Timer({
-            ...originOf(ctx),
-            name,
+        const duration = normalizeDelay(time ?? 0)!
+        await scheduleTimer(ctx, this, code, {
+            name: name || "",
             kind: TimerKind.timeout,
-            code: code.rawValue!,
             duration,
             config: overridesOf({ persist, maxOverdue }),
-            vars: snapshotVars(runtime, this.fn.name),
+            data: data || null,
         })
-
-        carries(timer)
-        await ForgeTimers.of(ctx.client).timersManager.start(timer, run)
 
         return this.success()
     },

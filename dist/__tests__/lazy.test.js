@@ -41,9 +41,7 @@ const node_fs_1 = require("node:fs");
 const node_os_1 = require("node:os");
 const node_path_1 = require("node:path");
 const node_test_1 = require("node:test");
-/** Each backend's packages. Only whoever picked that backend should need them installed. */
 const BACKEND_PACKAGES = ["typeorm", "reflect-metadata", "@tryforge/forge.db", "@quoriel/db"];
-/** A package nobody installed was never loaded. Resolving it throws, which reads as false here. */
 const loaded = (pkg) => {
     try {
         return !!require.cache[require.resolve(pkg)];
@@ -52,7 +50,7 @@ const loaded = (pkg) => {
         return false;
     }
 };
-// no useTempHome, importing the harness would load forge.db, the very thing being measured
+// Importing the harness would load ForgeDB before the test
 const home = process.cwd();
 const folder = (0, node_fs_1.mkdtempSync)((0, node_path_1.join)((0, node_os_1.tmpdir)(), "forgetimers-lazy-"));
 (0, node_test_1.before)(() => process.chdir(folder));
@@ -74,10 +72,10 @@ const folder = (0, node_fs_1.mkdtempSync)((0, node_path_1.join)((0, node_os_1.tm
         strict_1.default.equal(loaded("typeorm"), false, "the other backend's ORM must stay out");
         await Database.destroy();
     });
-    (0, node_test_1.it)("says what to install when a backend's packages are missing", async () => {
+    (0, node_test_1.it)("refuses to open a backend whose packages are missing", async () => {
         const { Database } = await Promise.resolve().then(() => __importStar(require("../structures")));
-        const resolve = require("module")._resolveFilename;
-        require("module")._resolveFilename = function (request, ...rest) {
+        const resolve = require("node:module")._resolveFilename;
+        require("node:module")._resolveFilename = function (request, ...rest) {
             if (request === "@tryforge/forge.db") {
                 const err = Object.assign(new Error(`Cannot find module '${request}'`), { code: "MODULE_NOT_FOUND" });
                 throw err;
@@ -88,14 +86,14 @@ const folder = (0, node_fs_1.mkdtempSync)((0, node_path_1.join)((0, node_os_1.tm
             await strict_1.default.rejects(Database.open("forgedb"), /could not be opened/);
         }
         finally {
-            require("module")._resolveFilename = resolve;
+            require("node:module")._resolveFilename = resolve;
         }
     });
     (0, node_test_1.it)("names the module that actually went missing, not just the backend", async () => {
         const { Database } = await Promise.resolve().then(() => __importStar(require("../structures")));
-        const resolve = require("module")._resolveFilename;
-        // forge.db is installed and fine here, it's typeorm under it that can't be found
-        require("module")._resolveFilename = function (request, ...rest) {
+        const resolve = require("node:module")._resolveFilename;
+        // Simulate a missing TypeORM dependency with ForgeDB installed
+        require("node:module")._resolveFilename = function (request, ...rest) {
             if (request === "typeorm") {
                 throw Object.assign(new Error(`Cannot find module '${request}'`), { code: "MODULE_NOT_FOUND" });
             }
@@ -105,13 +103,12 @@ const folder = (0, node_fs_1.mkdtempSync)((0, node_path_1.join)((0, node_os_1.tm
             await strict_1.default.rejects(Database.open("forgedb"), /npm i typeorm/);
         }
         finally {
-            require("module")._resolveFilename = resolve;
+            require("node:module")._resolveFilename = resolve;
         }
     });
     (0, node_test_1.it)("exports the stores the loader reaches for", async () => {
         const quoriel = await Promise.resolve().then(() => __importStar(require("../structures/stores/QuorielDBStore")));
         const forge = await Promise.resolve().then(() => __importStar(require("../structures/stores/ForgeDBStore")));
-        // renaming either class without the loader would only show up at boot
         strict_1.default.equal(typeof quoriel.QuorielDBStore, "function", "QuorielDBStore is what load() constructs");
         strict_1.default.equal(typeof forge.ForgeDBStore, "function", "ForgeDBStore is what load() constructs");
     });

@@ -1,25 +1,47 @@
-import { Arg, ArgType, NativeFunction } from "@tryforge/forgescript"
-import { ForgeTimers, TimerKind } from "../.."
+import { normalizeDelay } from "../../functions/longTimers"
+import { ArgType, ErrorType, NativeFunction } from "@tryforge/forgescript"
+import { TimerKind } from "../../structures"
 import { cronError } from "../../functions/cron"
 
 export default new NativeFunction({
     name: "$rescheduleTimer",
     version: "2.0.0",
-    description: "Moves a stored timer's schedule without scheduling it from scratch, returns bool",
+    description: "Changes a stored timer's schedule, returns bool",
     unwrap: true,
     brackets: true,
     args: [
-        Arg.requiredEnum(TimerKind, "kind", "The kind of the timer to move, which is what the schedule below means"),
-        Arg.requiredString("name", "The name of the timer to move"),
-        Arg.requiredString(
-            "schedule",
-            "A delay for a timeout, a tick length for an interval, an expression for a cron"
-        ),
-        Arg.optionalString("timezone", "The zone to read a cron's new expression in. Left out keeps the one it had"),
+        {
+            name: "kind",
+            description: "The kind of the timer to reschedule",
+            rest: false,
+            required: true,
+            type: ArgType.Enum,
+            enum: TimerKind,
+        },
+        {
+            name: "name",
+            description: "The name of the timer to move",
+            rest: false,
+            required: true,
+            type: ArgType.String,
+        },
+        {
+            name: "schedule",
+            description: "The new timeout delay, interval duration or cron expression",
+            rest: false,
+            required: true,
+            type: ArgType.String,
+        },
+        {
+            name: "timezone",
+            description: "The timezone for the cron expression, leave empty to keep the current timezone",
+            rest: false,
+            type: ArgType.String,
+        },
     ],
     output: ArgType.Boolean,
     async execute(ctx, [kind, name, schedule, timezone]) {
-        const manager = ForgeTimers.of(ctx.client).timersManager
+        const manager = ctx.client.timers
 
         if (kind === TimerKind.cron) {
             const invalid = cronError(schedule, timezone || null)
@@ -28,10 +50,10 @@ export default new NativeFunction({
             return this.success(await manager.rescheduleCron(name, schedule, timezone || null))
         }
 
-        const duration = this["resolveTime"](ctx, this.fn.data.args![2], schedule, [])
+        const duration = normalizeDelay(this["resolveTime"](ctx, this.fn.data.args![2], schedule, []))
 
-        if (duration === undefined) {
-            return this.customError(`"${schedule}" is not a duration a ${kind} can wait.`)
+        if (!schedule.trim() || duration === undefined) {
+            return this.error(ErrorType.InvalidArgType, schedule, "schedule", ArgType[ArgType.Time])
         }
 
         return this.success(await manager.reschedule(kind, name, duration))

@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+const forgescript_1 = require("@tryforge/forgescript");
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
 const harness_1 = require("./support/harness");
@@ -48,11 +49,15 @@ let harness;
         strict_1.default.equal(row.messageID, null, "there is no message for a restart to come back to");
         strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("fired:user-9"), 2000), "it never ran");
     });
+    (0, node_test_1.it)("refuses an endless wait, which would never fire and could not be stored", async () => {
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$setTimeout[x;Infinity;endless]"), null);
+        strict_1.default.equal(harness.client.timeouts.has("endless"), false, "it was armed anyway");
+    });
     (0, node_test_1.it)("leaves an unnamed timeout out of the database", async () => {
         await (0, harness_1.run)(harness, "$setTimeout[x;1s]");
         strict_1.default.equal((await harness_1.Database.getAll()).length, 0);
     });
-    (0, node_test_1.it)("survives a duration past node's 32-bit cap", async () => {
+    (0, node_test_1.it)("survives a duration past the 32-bit cap of Node.js", async () => {
         await (0, harness_1.run)(harness, "$setTimeout[$testMark[distant];90d;distant]");
         const row = await harness_1.Database.get(harness_1.TimerKind.timeout, "distant");
         strict_1.default.equal(row.duration, 90 * 24 * 60 * 60 * 1000);
@@ -68,6 +73,14 @@ let harness;
         const row = await harness_1.Database.get(harness_1.TimerKind.timeout, "n");
         strict_1.default.equal(row.code, "second");
         strict_1.default.equal(row.duration, 7_200_000);
+    });
+    (0, node_test_1.it)("warns about a replacement but not about a timeout that starts itself again", async (t) => {
+        const warn = t.mock.method(forgescript_1.Logger, "warn", () => undefined);
+        await (0, harness_1.run)(harness, "$setTimeout[$setTimeout[$testMark[again];20;n];20;n]");
+        strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("again")), "the timeout did not start again");
+        strict_1.default.equal(warn.mock.callCount(), 0);
+        await (0, harness_1.run)(harness, "$setTimeout[first;1h;other]$setTimeout[second;1h;other]");
+        strict_1.default.equal(warn.mock.callCount(), 1);
     });
     (0, node_test_1.it)("refuses a name too long for the key column", async () => {
         await (0, harness_1.run)(harness, `$setTimeout[x;1h;${"x".repeat(300)}]`);
@@ -93,6 +106,20 @@ let harness;
         strict_1.default.notEqual(result, null, "an unnamed timer needs no channel, it is never restored");
     });
 });
+(0, node_test_1.it)("rejects unsafe durations and deadlines before changing a timer", async () => {
+    for (const fn of ["$setTimeout", "$setInterval"]) {
+        for (const value of ["1e40", String(Number.MAX_SAFE_INTEGER)]) {
+            strict_1.default.equal(await (0, harness_1.run)(harness, fn + "[x;" + value + ";huge]"), null);
+        }
+    }
+    strict_1.default.equal((await harness_1.Database.getAll()).length, 0);
+    await (0, harness_1.run)(harness, "$setTimeout[x;1h;a]");
+    const before = await harness_1.Database.get(harness_1.TimerKind.timeout, "a");
+    strict_1.default.notEqual(await (0, harness_1.run)(harness, "$rescheduleTimer[timeout;a;1e40]"), "true");
+    const delta = Number.MAX_SAFE_INTEGER - Date.now() - 1000;
+    strict_1.default.notEqual(await (0, harness_1.run)(harness, `$extendTimer[timeout;a;${delta}]`), "true");
+    strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.timeout, "a"))?.fireAt, before?.fireAt);
+});
 (0, node_test_1.describe)("$setInterval", () => {
     (0, node_test_1.it)("persists a named interval and arms it", async () => {
         await (0, harness_1.run)(harness, "$setInterval[$sendMessage[tick];5m;pulse]");
@@ -102,9 +129,13 @@ let harness;
         strict_1.default.equal(row.duration, 300_000);
         strict_1.default.equal(harness.client.intervals.has("pulse"), true);
     });
+    (0, node_test_1.it)("refuses an endless tick, which would never come and could not be stored", async () => {
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$setInterval[x;Infinity;endless]"), null);
+        strict_1.default.equal(harness.client.intervals.has("endless"), false, "it was armed anyway");
+    });
     (0, node_test_1.it)("leaves an unnamed interval out of the database, the way an unnamed timeout is left out", async () => {
-        // an unnamed interval is registered nowhere, a real one would outlive the test with nothing to stop it
-        const schedule = require("../functions/schedule");
+        // Anonymous intervals cannot be canceled by name during cleanup
+        const schedule = require("../functions/longTimers");
         const real = schedule.setLongInterval;
         const armed = [];
         schedule.setLongInterval = (duration) => void armed.push(duration);
@@ -122,7 +153,7 @@ let harness;
         await (0, harness_1.run)(harness, `$setInterval[x;1h;${"x".repeat(300)}]`);
         strict_1.default.equal((await harness_1.Database.getAll()).length, 0, "an oversized name must not reach the database");
     });
-    (0, node_test_1.it)("takes a zero duration, which forgescript runs on the event loop", async () => {
+    (0, node_test_1.it)("takes a zero duration, which ForgeScript runs on the event loop", async () => {
         await (0, harness_1.run)(harness, "$setInterval[$testMark[tick];;n]");
         const ticked = await (0, harness_1.waitFor)(() => harness_1.marks.filter((mark) => mark === "tick").length >= 2, 2000);
         harness.disarm();
@@ -143,6 +174,14 @@ let harness;
         await (0, harness_1.run)(harness, "$clearInterval[n]");
         strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.interval, "n"), null);
         strict_1.default.equal(harness.client.intervals.has("n"), false);
+    });
+    (0, node_test_1.it)("cancels a restored timeout whose name was cut in the middle of an emoji", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[x;1h;$cropText[Party 🎉;0;7]]");
+        harness.disarm();
+        await harness.ready();
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimeout[$cropText[Party 🎉;0;7]]"), "true");
+        strict_1.default.equal(harness.client.timeouts.size, 0);
+        strict_1.default.equal(await harness_1.Database.count(), 0);
     });
     (0, node_test_1.it)("reports false for a timer that was never running", async () => {
         strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimeout[never]"), "false");
@@ -170,6 +209,15 @@ let harness;
         strict_1.default.equal(harness.client.intervals.has("n"), true, "the interval went down with the timeout");
         strict_1.default.equal(await harness_1.Database.get(harness_1.TimerKind.timeout, "n"), null);
         strict_1.default.ok(await harness_1.Database.get(harness_1.TimerKind.interval, "n"), "the interval's row went with it");
+    });
+    (0, node_test_1.it)("counts paused records in filtered cancellation but only active schedules in a wipe", async () => {
+        await (0, harness_1.run)(harness, "$setTimeout[$testMark[t];1h;n]$setInterval[$testMark[i];1h;n]");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$pauseTimer[timeout;n]"), "true");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$clearTimers[paused;true]"), "1");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$timerExists[timeout;n]"), "false");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$pauseTimer[interval;n]"), "true");
+        strict_1.default.equal(await (0, harness_1.run)(harness, "$wipeTimers"), "0");
+        strict_1.default.deepEqual(await harness_1.Database.getAll(), []);
     });
     (0, node_test_1.it)("wipes both", async () => {
         await (0, harness_1.run)(harness, "$setTimeout[$testMark[t];1h;n]$setInterval[$testMark[i];1h;n]");
@@ -268,7 +316,7 @@ let harness;
         await (0, harness_1.run)(harness, "$setTimeout[$testMark[live:$timerRunning[timeout;live]];50;live]");
         strict_1.default.ok(await (0, harness_1.waitFor)(() => harness_1.marks.includes("live:true"), 3000), `a fired timeout saw ${harness_1.marks}`);
         harness_1.marks.length = 0;
-        // a restored overdue run holds its name with nothing scheduled, and used to read as false
+        // A restored overdue timer holds a claim before a handle exists
         await (0, harness_1.persist)(new harness_1.Timer({
             name: "late",
             kind: harness_1.TimerKind.timeout,
@@ -314,5 +362,16 @@ let harness;
         await (0, harness_1.run)(harness, `$setCron[x;0 9 * * *;${"x".repeat(300)}]`);
         strict_1.default.equal((await harness_1.Database.getAll()).length, 0, "an oversized name must not reach the database");
     });
+});
+(0, node_test_1.it)("truncates fractional milliseconds for new and updated timers", async () => {
+    strict_1.default.equal(await (0, harness_1.run)(harness, "$setTimeout[hello;$math[1000000/3];fraction]"), "");
+    strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.timeout, "fraction"))?.duration, 333333);
+    strict_1.default.equal(await (0, harness_1.run)(harness, "$setInterval[hello;60000.9;fraction]"), "");
+    strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "fraction"))?.duration, 60000);
+    strict_1.default.equal(await (0, harness_1.run)(harness, "$rescheduleTimer[interval;fraction;70000.75]"), "true");
+    const row = await harness_1.Database.get(harness_1.TimerKind.interval, "fraction");
+    strict_1.default.equal(row?.duration, 70000);
+    strict_1.default.equal(await (0, harness_1.run)(harness, "$extendTimer[interval;fraction;-10.9]"), "true");
+    strict_1.default.equal((await harness_1.Database.get(harness_1.TimerKind.interval, "fraction"))?.fireAt, row.fireAt - 10);
 });
 //# sourceMappingURL=natives.test.js.map

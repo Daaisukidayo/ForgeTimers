@@ -1,5 +1,6 @@
-import { Context as BaseContext, IRunnable } from "@tryforge/forgescript"
-import { GuildMember, User } from "discord.js"
+import { Context, type CompiledFunction, type IRunnable, type Sendable } from "@tryforge/forgescript"
+import type { GuildMember, User } from "discord.js"
+import { errorState, watchField } from "./@internal/TimerErrorTracker"
 import { Timer } from "./Timer"
 import { ITimerEventData } from "../types"
 
@@ -10,78 +11,85 @@ declare module "@tryforge/forgescript" {
 }
 
 export interface ITimerRunnable extends IRunnable {
-    /** Who scheduled it, refetched on restore. Wins over the target's own author */
+    /**
+     * User who scheduled the timer or null if unknown. Replaces the target's own user while `obj` is still `target`.
+     * Leave undefined to use the target's own user.
+     */
     author?: User | null
 
     /**
-     * The same user as a guild member, when the timer has a guild.
+     * Guild member associated with the scheduling user or null if unavailable. Follows the same rules as `author`.
      */
     authorMember?: GuildMember | null
 
     /**
-     * Timer this run is about, for `$timerData`.
+     * Target that `author` and `authorMember` belong to. Defaults to `obj`.
+     * Functions such as `$loadUserContext` and `$awaitComponent` replace `obj` with a target that has its own user.
+     */
+    target?: Sendable
+
+    /**
+     * Current timer exposed through `$timerData`.
      */
     timer?: Timer | null
 
     /**
-     * Event extras, for `$eventData`.
+     * Event properties exposed through `$eventData`.
      */
     event?: ITimerEventData | null
 }
 
-/**
- * Runner for a timer scheduled live. Every tick gets fresh copies of the snapshot vars.
- * @param ctx Context the timer was scheduled from.
- * @param resolve What to run, given the tick's context.
- * @returns Runtime the snapshot came from, the runner, and `carries` to hand it its timer.
- */
-export function snapshotRunner(ctx: BaseContext, resolve: (tick: BaseContext) => Promise<unknown>) {
-    const runtime = ctx.cloneRuntime()
+export class TimerContext extends Context {
+    /** Error state shared with cloned contexts used by custom functions. */
+    private [errorState]: { message?: string } = {}
 
-    const vars = {
-        keywords: { ...runtime.keywords },
-        environment: { ...runtime.environment },
-        localFunctions: { ...runtime.localFunctions },
-    }
-
-    const carried: { timer?: Timer } = {}
-
-    const run = async () => {
-        const tick = new TimerContext({
-            ...runtime,
-            keywords: { ...vars.keywords },
-            environment: { ...vars.environment },
-            localFunctions: { ...vars.localFunctions },
-            timer: carried.timer,
-        })
-
-        await resolve(tick)
-    }
-
-    return { runtime, run, carries: (timer: Timer) => void (carried.timer = timer) }
-}
-
-export class TimerContext extends BaseContext {
     public constructor(public readonly runtime: ITimerRunnable) {
         super(runtime)
     }
 
+    /**
+     * The error that stopped execution, reported through `timerError`.
+     */
+    public get executionError() {
+        return this[errorState].message
+    }
+
+    /**
+     * Tracks execution errors that ForgeScript logs without forwarding to the context.
+     * @param code Code about to run on this context.
+     */
+    public trackErrors<T extends { functions: CompiledFunction[] }>(code: T): T {
+        return watchField(code)
+    }
+
     public override get user() {
-        return this.runtime.author ?? super.user ?? null
+        const { author, obj, target = obj } = this.runtime
+        return (author !== undefined && obj === target ? author : super.user) ?? null
     }
 
     public override get member() {
-        return this.runtime.authorMember ?? super.member ?? null
+        const { authorMember, obj, target = obj } = this.runtime
+        return (authorMember !== undefined && obj === target ? authorMember : super.member) ?? null
     }
 
+    /** Creates a context that shares the current timer's error state. */
     public override cloneEmpty() {
-        return new TimerContext({ ...this.runtime })
+        const empty = new TimerContext({ ...this.runtime })
+        empty[errorState] = this[errorState]
+        return empty
     }
 
+    /** Tracks errors in replacement code when cloning the context. */
+    public override clone(props?: Partial<IRunnable>, syncVars?: boolean) {
+        return super.clone(props?.data ? { ...props, data: this.trackErrors(props.data) } : props, syncVars)
+    }
+
+    /** Timer associated with the current execution, or null for events without a timer. */
     public get timer() {
         return this.runtime.timer ?? null
     }
 
+    /** Properties of the current event, or null when no event data was supplied. */
     public get event() {
         return this.runtime.event ?? null
     }

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { Compiler, FunctionManager } from "@tryforge/forgescript"
-import { rehydrateLocalFunctions, restoreVars, snapshotVars, VARS_SCHEMA_VERSION } from "../structures"
+import { Compiler, FunctionManager, Context, ForgeClient } from "@tryforge/forgescript"
+import { Collection } from "discord.js"
+import { copyVars } from "../utils/copyVars"
+import { snapshotRunner, rehydrateLocalFunctions, restoreVars, snapshotVars, VARS_SCHEMA_VERSION } from "../structures"
 
 FunctionManager.loadNative()
 
@@ -178,4 +180,39 @@ describe("rehydrateLocalFunctions", () => {
     it("returns nothing when there is nothing stored", () => {
         assert.deepEqual(rehydrateLocalFunctions(undefined, null, "test"), {})
     })
+})
+
+it("keeps the methods of collections and other subclasses", () => {
+    class Names extends Array<string> {}
+    class Tags extends Set<string> {}
+    const live = { members: new Collection([["a", 1]]), names: Names.from(["a"]), tags: new Tags(["a"]) }
+    const copy = copyVars(live)
+
+    assert.equal(copy.members.first(), 1)
+    assert.ok(copy.names instanceof Names)
+    assert.ok(copy.tags instanceof Tags)
+})
+
+it("isolates nested live variables between ticks", () => {
+    const source = { nested: { ids: [1n], live: new Dummy() } }
+    const saved = copyVars(source)
+    source.nested.ids.push(2n)
+    copyVars(saved).nested.ids.push(3n)
+    assert.deepEqual(saved.nested.ids, [1n])
+    assert.equal(saved.nested.live, source.nested.live)
+})
+
+it("isolates live arguments from the scheduler and every other tick", async () => {
+    const args = ["first"]
+    const ctx = new Context({ client: {} as ForgeClient, data: Compiler.compile(""), command: null, obj: {}, args })
+    const snapshots: string[][] = []
+    const { run } = snapshotRunner(ctx, async (tick) => {
+        snapshots.push(tick.args.slice())
+        tick.args.push("mutation")
+    })
+    args.push("later")
+    await run()
+    await run()
+    assert.deepEqual(snapshots, [["first"], ["first"]])
+    assert.deepEqual(args, ["first", "later"])
 })

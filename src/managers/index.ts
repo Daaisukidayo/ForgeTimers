@@ -1,2 +1,2 @@
-export * from "./TimersManager"
-export * from "./EventsManager"
+export { TimersManager, type IStopResult } from "./TimersManager"
+export { TimerCommandManager, HANDLER } from "./TimerCommandManager"

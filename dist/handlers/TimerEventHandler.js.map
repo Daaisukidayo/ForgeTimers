@@ -1,0 +1,1 @@
+{"version":3,"file":"TimerEventHandler.js","sourceRoot":"","sources":["../../src/handlers/TimerEventHandler.ts"],"names":[],"mappings":";;;AAAA,uDAA0E;AAC1E,2DAAuD;AAGvD,MAAa,iBAAkB,SAAQ,8BAA8C;IACjE,QAAQ,CAAC,MAAmB;QACxC,yBAAW,CAAC,EAAE,CAAC,MAAM,CAAC,CAAC,OAAO,CAAC,EAAE,CAAC,IAAI,CAAC,IAAI,EAAE,IAAI,CAAC,QAAQ,CAAC,IAAI,CAAC,MAAM,CAAC,CAAC,CAAA;IAC5E,CAAC;CACJ;AAJD,8CAIC"}

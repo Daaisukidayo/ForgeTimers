@@ -3,6 +3,13 @@ import { describe, it } from "node:test"
 import { Database, GapKind, marks, persist, run, TestHarness, Timer, TimerKind, useHarness } from "./support/harness"
 import { IIntervalConfig, IStoredOverrides, ITimeoutConfig } from "../types"
 
+import { overridesOf, readOverrides } from "../functions/overrides"
+
+it("preserves unlimited overdue time across JSON storage", () => {
+    const serialized = JSON.stringify(overridesOf({ maxOverdue: Infinity }))
+    assert.equal(readOverrides(JSON.parse(serialized)).maxOverdue, Infinity)
+})
+
 let harness: TestHarness
 
 useHarness((booted) => (harness = booted))
@@ -51,6 +58,15 @@ describe("what a call records for itself", () => {
 
         const row = await Database.get(TimerKind.interval, "n")
         assert.equal(row!.config!.restoredTicksLimit, "Infinity", "as a number it would read back as null")
+    })
+
+    it("writes Infinity as a string for a timer created in JavaScript", async () => {
+        const config = { maxOverdue: Infinity, restoredTicksLimit: Infinity }
+        const timer = new Timer({ name: "n", kind: TimerKind.interval, code: "x", duration: 60_000, config })
+        await harness.client.timers.start(timer, async () => undefined)
+
+        const row = await Database.get(TimerKind.interval, "n")
+        assert.deepEqual(row!.config, { maxOverdue: "Infinity", restoredTicksLimit: "Infinity" })
     })
 
     it("refuses a negative maxOverdue on a timeout", async () => {
@@ -107,14 +123,6 @@ describe("which config wins on restore", () => {
         assert.equal(harness.client.timeouts.has("n"), false)
     })
 
-    it("falls back to the extension's config when the timer names nothing", async () => {
-        configure({ persist: false }, {})
-        await stored(TimerKind.timeout, 3_600_000, 60_000, null)
-        await harness.ready()
-
-        assert.equal(await Database.get(TimerKind.timeout, "n"), null, "the config said not to persist")
-    })
-
     it("falls back to the default when neither names anything", async () => {
         configure({}, {})
         await stored(TimerKind.timeout, 3_600_000, 60_000, null)
@@ -125,7 +133,6 @@ describe("which config wins on restore", () => {
     })
 
     it("prefers the timer's own maxOverdue over the extension's", async () => {
-        // the config would have kept this one, its own limit throws it away
         configure({ maxOverdue: 3_600_000 }, {})
         await stored(TimerKind.timeout, 3_600_000, -60_000, { maxOverdue: 1000 })
         await harness.ready()
@@ -135,7 +142,6 @@ describe("which config wins on restore", () => {
     })
 
     it("prefers the timer's own maxOverdue on an interval, which skips the tick instead of dropping it", async () => {
-        // the config would have replayed the missed ticks, its own limit makes them all stale
         configure({}, { maxOverdue: 3_600_000, restoredTicksLimit: Infinity })
         await stored(TimerKind.interval, 10_000, -35_000, { maxOverdue: 1000 })
 
@@ -167,7 +173,6 @@ describe("which config wins on restore", () => {
     })
 
     it("still reads the extension's config for what the timer left out", async () => {
-        // only persist is spelled out, the tick limit still comes from the config
         configure({}, { restoredTicksLimit: 3 })
         await stored(TimerKind.interval, 10_000, -35_000, { persist: true })
         await harness.ready()

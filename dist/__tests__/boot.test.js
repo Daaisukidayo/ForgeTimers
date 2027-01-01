@@ -8,20 +8,19 @@ const node_test_1 = require("node:test");
 const harness_1 = require("./support/harness");
 const __1 = require("..");
 (0, harness_1.useTempHome)("forgetimers-boot");
-/** Makes forge.db unresolvable. Returns the undo. */
+/** Blocks ForgeDB module resolution and returns a cleanup function. */
 function blockForgeDB() {
-    const resolve = require("module")._resolveFilename;
-    require("module")._resolveFilename = function (request, ...rest) {
+    const resolve = require("node:module")._resolveFilename;
+    require("node:module")._resolveFilename = function (request, ...rest) {
         if (request === "@tryforge/forge.db") {
             throw Object.assign(new Error(`Cannot find module '${request}'`), { code: "MODULE_NOT_FOUND" });
         }
         return resolve.call(this, request, ...rest);
     };
     return () => {
-        require("module")._resolveFilename = resolve;
+        require("node:module")._resolveFilename = resolve;
     };
 }
-/** Runs `fn` against an extension whose backend can't be required at all. */
 async function withoutForgeDB(fn) {
     const restore = blockForgeDB();
     const harness = (0, harness_1.attach)(new __1.ForgeTimers());
@@ -35,7 +34,7 @@ async function withoutForgeDB(fn) {
     }
 }
 (0, node_test_1.describe)("a backend that will not open", () => {
-    (0, node_test_1.it)("leaves the bot running, with timers that do not survive a restart", async () => {
+    (0, node_test_1.it)("leaves the bot running and still runs its timers", async () => {
         await withoutForgeDB(async (harness) => {
             harness_1.marks.length = 0;
             await (0, harness_1.run)(harness, "$setTimeout[$testMark[unpersisted];50;quick]");

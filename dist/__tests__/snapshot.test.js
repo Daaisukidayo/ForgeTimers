@@ -6,6 +6,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
 const forgescript_1 = require("@tryforge/forgescript");
+const discord_js_1 = require("discord.js");
+const copyVars_1 = require("../utils/copyVars");
 const structures_1 = require("../structures");
 forgescript_1.FunctionManager.loadNative();
 class Dummy {
@@ -138,5 +140,38 @@ const snapshot = (environment) => (0, structures_1.restoreVars)((0, structures_1
     (0, node_test_1.it)("returns nothing when there is nothing stored", () => {
         strict_1.default.deepEqual((0, structures_1.rehydrateLocalFunctions)(undefined, null, "test"), {});
     });
+});
+(0, node_test_1.it)("keeps the methods of collections and other subclasses", () => {
+    class Names extends Array {
+    }
+    class Tags extends Set {
+    }
+    const live = { members: new discord_js_1.Collection([["a", 1]]), names: Names.from(["a"]), tags: new Tags(["a"]) };
+    const copy = (0, copyVars_1.copyVars)(live);
+    strict_1.default.equal(copy.members.first(), 1);
+    strict_1.default.ok(copy.names instanceof Names);
+    strict_1.default.ok(copy.tags instanceof Tags);
+});
+(0, node_test_1.it)("isolates nested live variables between ticks", () => {
+    const source = { nested: { ids: [1n], live: new Dummy() } };
+    const saved = (0, copyVars_1.copyVars)(source);
+    source.nested.ids.push(2n);
+    (0, copyVars_1.copyVars)(saved).nested.ids.push(3n);
+    strict_1.default.deepEqual(saved.nested.ids, [1n]);
+    strict_1.default.equal(saved.nested.live, source.nested.live);
+});
+(0, node_test_1.it)("isolates live arguments from the scheduler and every other tick", async () => {
+    const args = ["first"];
+    const ctx = new forgescript_1.Context({ client: {}, data: forgescript_1.Compiler.compile(""), command: null, obj: {}, args });
+    const snapshots = [];
+    const { run } = (0, structures_1.snapshotRunner)(ctx, async (tick) => {
+        snapshots.push(tick.args.slice());
+        tick.args.push("mutation");
+    });
+    args.push("later");
+    await run();
+    await run();
+    strict_1.default.deepEqual(snapshots, [["first"], ["first"]]);
+    strict_1.default.deepEqual(args, ["first", "later"]);
 });
 //# sourceMappingURL=snapshot.test.js.map

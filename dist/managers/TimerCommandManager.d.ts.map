@@ -1,0 +1,1 @@
+{"version":3,"file":"TimerCommandManager.d.ts","sourceRoot":"","sources":["../../src/managers/TimerCommandManager.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,kBAAkB,EAAE,MAAM,uBAAuB,CAAA;AAC1D,OAAO,KAAK,EAAE,cAAc,EAAE,MAAM,UAAU,CAAA;AAE9C,eAAO,MAAM,OAAO,sBAAsB,CAAA;AAE1C,qBAAa,mBAAoB,SAAQ,kBAAkB,CAAC,cAAc,CAAC;IAChE,WAAW,SAAU;CAC/B"}

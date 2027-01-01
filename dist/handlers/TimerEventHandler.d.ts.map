@@ -1,0 +1,1 @@
+{"version":3,"file":"TimerEventHandler.d.ts","sourceRoot":"","sources":["../../src/handlers/TimerEventHandler.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,gBAAgB,EAAE,KAAK,WAAW,EAAE,MAAM,uBAAuB,CAAA;AAE1E,OAAO,KAAK,EAAE,YAAY,EAAE,cAAc,EAAE,MAAM,UAAU,CAAA;AAE5D,qBAAa,iBAAkB,SAAQ,gBAAgB,CAAC,YAAY,EAAE,cAAc,CAAC;IACjE,QAAQ,CAAC,MAAM,EAAE,WAAW;CAG/C"}
